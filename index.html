@@ -1,0 +1,1888 @@
+<!DOCTYPE html>
+<html lang="ja" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Local Persona Chat - 試作プロトタイプ（PWA版）</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <meta name="theme-color" content="#1b1b1d" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Persona Chat" />
+  <meta name="description" content="ローカルLLMと話すキャラクターチャット" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans JP"', 'sans-serif'],
+          },
+          colors: {
+            /* 70% Base & 25% Tonal Mauve Surfaces */
+            surface: {
+              base: '#1b1b1d',      /* 70%: Deep Dusty Mauve Charcoal */
+              sidebar: '#27272a',   /* 25%: Tonal Mauve Sidebar */
+              card: '#333336',      /* 25%: Card & Bubble Surface */
+              elevated: '#404043',  /* 25%: Elevated Interactive Surface */
+              hover: '#4d4d50',     /* 25%: Subtle Hover State */
+            },
+            border: {
+              subtle: '#4a4a4e',
+              strong: '#6e6e73',
+            },
+            /* 5% Accent: Plum Mauve (#8c4d5e) */
+            accent: {
+              mauve: '#8c4d5e',
+              mauveHover: '#9a5a6a',
+              mauveSoft: 'rgba(140, 77, 94, 0.40)',
+              mauveBorder: 'rgba(217, 165, 176, 0.65)',
+              mauveText: '#ebc6ce',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      height: 100%;
+      margin: 0;
+      background-color: #1b1b1d;
+      color: #f1efed;
+      overflow: hidden;
+    }
+    /* Custom subtle tonal mauve scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #4e4e52;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #636367;
+    }
+    /* Markdown styling inside bubbles */
+    .prose-chat p {
+      margin-bottom: 0.65rem;
+      line-height: 1.75;
+    }
+    .prose-chat p:last-child {
+      margin-bottom: 0;
+    }
+    .prose-chat strong {
+      color: #fdfcfa;
+      font-weight: 600;
+    }
+    .prose-chat pre {
+      background-color: #161617;
+      border: 1px solid #4a4a4e;
+      border-radius: 0.75rem;
+      padding: 0.85rem 1rem;
+      overflow-x: auto;
+      margin: 0.75rem 0;
+      font-size: 0.85rem;
+      line-height: 1.5;
+      color: #e9e5e2;
+    }
+    .prose-chat code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      background-color: rgba(241, 239, 237, 0.12);
+      padding: 0.15rem 0.4rem;
+      border-radius: 0.375rem;
+      font-size: 0.875em;
+    }
+    .prose-chat pre code {
+      background-color: transparent;
+      padding: 0;
+    }
+    /* Separated Narration Block (Outside Character Speech Bubble) */
+    .narration-block {
+      position: relative;
+      width: 100%;
+      padding: 0.65rem 1.05rem;
+      border-left: 2px solid rgba(235, 198, 206, 0.75);
+      background: rgba(27, 27, 29, 0.72);
+      backdrop-filter: blur(8px);
+      border-radius: 0.25rem 0.85rem 0.85rem 0.25rem;
+      color: #e9dee1;
+      font-style: italic;
+      font-size: 0.875rem;
+      line-height: 1.8;
+      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.22);
+    }
+    /* Typing pulse dot */
+    @keyframes pulseDot {
+      0%, 100% { opacity: 0.3; transform: scale(0.9); }
+      50% { opacity: 1; transform: scale(1.1); }
+    }
+    .typing-dot {
+      animation: pulseDot 1.2s infinite ease-in-out;
+    }
+    .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+    .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+  </style>
+</head>
+<body class="flex h-dvh w-screen overflow-hidden bg-surface-base text-[#f1efed] antialiased">
+
+  <!-- Mobile Backdrop Overlay -->
+  <div id="sidebar-backdrop" onclick="toggleSidebar(false)" class="fixed inset-0 z-30 hidden bg-[#0d0a0e]/75 backdrop-blur-xs transition-opacity md:hidden"></div>
+
+  <!-- Left Sidebar (25% Tonal Surface) -->
+  <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 flex w-[280px] -translate-x-full flex-col border-r border-border-subtle bg-surface-sidebar transition-transform duration-200 ease-out md:static md:translate-x-0 shrink-0">
+    
+    <!-- Sidebar Top: App Title & New Chat -->
+    <div class="flex flex-col gap-3 p-3.5 border-b border-border-subtle/70">
+      <div class="flex items-center justify-between px-1">
+        <div class="flex items-center gap-2.5">
+          <div class="flex h-7 w-7 items-center justify-center rounded-lg bg-accent-mauve text-white shadow-xs">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+            </svg>
+          </div>
+          <span class="text-sm font-semibold tracking-wide text-[#f4f2f0]">Persona Studio</span>
+        </div>
+        <button onclick="toggleSidebar(false)" class="rounded-lg p-1.5 text-[#bdb9b5] hover:bg-surface-hover hover:text-[#f1efed] md:hidden" aria-label="サイドバーを閉じる">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- New Chat Button -->
+      <button onclick="createNewChat()" class="flex w-full items-center gap-2.5 rounded-xl border border-border-subtle bg-surface-card px-3.5 py-2.5 text-sm font-medium text-[#f1efed] transition hover:border-accent-mauveBorder hover:bg-surface-elevated active:scale-[0.99]">
+        <svg class="h-4 w-4 text-accent-mauveText" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>
+        <span>新規チャット</span>
+      </button>
+
+      <!-- Active Character Quick Selector -->
+      <div class="flex flex-col gap-1">
+        <label for="sidebar-char-select" class="px-1 text-[11px] font-medium uppercase tracking-wider text-[#bdb9b5]">会話中のキャラクター</label>
+        <div class="relative">
+          <select id="sidebar-char-select" onchange="handleQuickCharacterChange(this.value)" class="w-full appearance-none rounded-xl border border-border-subtle bg-surface-base px-3 py-2 pr-8 text-xs font-medium text-[#e9e5e2] focus:border-accent-mauve focus:outline-none">
+          </select>
+          <svg class="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#bdb9b5]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+        </div>
+      </div>
+    </div>
+
+    <!-- Chat History List -->
+    <div class="flex-1 overflow-y-auto px-2.5 py-3">
+      <div class="mb-2 flex items-center justify-between px-2">
+        <span class="text-[11px] font-medium tracking-wider text-[#bdb9b5]">チャット履歴</span>
+        <span id="chat-count-badge" class="text-[11px] text-[#aba7a3]">0件</span>
+      </div>
+      <div id="chat-history-list" class="flex flex-col gap-1">
+        <!-- Populated by JS -->
+      </div>
+    </div>
+
+    <!-- Bottom Settings Menu -->
+    <div class="border-t border-border-subtle bg-surface-sidebar p-2.5 flex flex-col gap-1">
+      <button onclick="openSettingsModal('character')" class="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#dedad7] transition hover:bg-surface-hover hover:text-white">
+        <svg class="h-4 w-4 text-accent-mauveText shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <div class="flex flex-col">
+          <span>キャラクター設定</span>
+          <span class="text-[10px] text-[#aba7a3]">モデル割当・人格・Modelfile</span>
+        </div>
+      </button>
+
+      <button onclick="openSettingsModal('user')" class="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#dedad7] transition hover:bg-surface-hover hover:text-white">
+        <svg class="h-4 w-4 text-[#bdb9b5] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <div class="flex flex-col">
+          <span>私の設定</span>
+          <span id="sidebar-user-summary" class="text-[10px] text-[#aba7a3]">呼び名: ミキ</span>
+        </div>
+      </button>
+
+      <button onclick="openSettingsModal('narration')" class="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#dedad7] transition hover:bg-surface-hover hover:text-white">
+        <svg class="h-4 w-4 text-[#bdb9b5] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+        <div class="flex flex-col">
+          <span>ナレーション・背景設定</span>
+          <span class="text-[10px] text-[#aba7a3]">地の文ルール・背景画像</span>
+        </div>
+      </button>
+
+      <button onclick="openSettingsModal('connection')" class="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#dedad7] transition hover:bg-surface-hover hover:text-white">
+        <svg class="h-4 w-4 text-[#bdb9b5] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"/><rect x="2" y="14" width="20" height="8" rx="2" ry="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+        <div class="flex flex-col">
+          <span>接続・モデル設定</span>
+          <span id="sidebar-conn-summary" class="text-[10px] text-[#aba7a3]">デモ応答モード</span>
+        </div>
+      </button>
+
+      <!-- Quick JSON Save / Load Buttons -->
+      <div class="mt-1 grid grid-cols-2 gap-1.5 pt-1 border-t border-border-subtle/60">
+        <button onclick="exportAllData()" class="flex items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-surface-card px-2.5 py-2 text-[11px] font-medium text-[#e9e5e2] transition hover:border-accent-mauveBorder hover:bg-surface-elevated" title="設定と履歴をJSONファイルとして保存">
+          <svg class="h-3.5 w-3.5 text-accent-mauveText shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>JSON保存</span>
+        </button>
+        <label class="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-surface-card px-2.5 py-2 text-[11px] font-medium text-[#e9e5e2] transition hover:border-accent-mauveBorder hover:bg-surface-elevated" title="JSONファイルから設定と履歴を読込">
+          <svg class="h-3.5 w-3.5 text-accent-mauveText shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span>JSON読込</span>
+          <input type="file" accept=".json,application/json" onchange="importAllData(event)" class="hidden" />
+        </label>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Chat Area (70% Base) -->
+  <main id="main-chat-area" class="flex flex-1 flex-col min-w-0 bg-surface-base relative overflow-hidden">
+    
+    <!-- Custom Chat Background Image Layer (Auto-cover & centered to fit any screen size) -->
+    <div id="chat-bg-image-layer" class="pointer-events-none absolute inset-0 z-0 hidden bg-cover bg-center bg-no-repeat transition-opacity duration-300"></div>
+    <div id="chat-bg-overlay-layer" class="pointer-events-none absolute inset-0 z-0 hidden bg-surface-base/75 backdrop-blur-[2px]"></div>
+
+    <!-- Top Header -->
+    <header class="flex h-14 shrink-0 items-center justify-between border-b border-border-subtle/80 bg-surface-base/85 px-3 sm:px-5 backdrop-blur-md z-10">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <!-- Mobile Sidebar Toggle -->
+        <button onclick="toggleSidebar(true)" class="rounded-xl p-2 text-[#dedad7] hover:bg-surface-hover md:hidden shrink-0" aria-label="メニューを開く">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+
+        <!-- Active Character Info -->
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div id="header-char-avatar" class="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full text-xs font-semibold text-white">
+            書
+          </div>
+          <div class="flex flex-col min-w-0">
+            <div class="flex items-center gap-2">
+              <h1 id="header-char-name" class="truncate text-sm font-semibold text-[#f4f2f0]">寡黙な書斎の案内人</h1>
+              <button onclick="openSettingsModal('character')" class="rounded-md px-1.5 py-0.5 text-[10px] font-medium text-[#bdb9b5] hover:bg-surface-hover hover:text-[#f1efed] transition shrink-0" title="キャラクター設定を編集">
+                編集
+              </button>
+            </div>
+            <div class="flex items-center gap-1.5 text-[11px] text-[#bdb9b5]">
+              <span class="truncate font-mono text-[#bdb9b5]" id="header-model-tag">gemma2:9b</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Status Pill -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button onclick="openSettingsModal('connection')" id="connection-status-pill" class="flex items-center gap-1.5 rounded-full border border-border-subtle bg-surface-card px-2.5 py-1 text-[11px] font-medium text-[#dedad7] transition hover:border-border-strong">
+          <span id="connection-dot" class="h-2 w-2 rounded-full bg-amber-300/90"></span>
+          <span id="connection-label" class="hidden sm:inline">デモ応答モード</span>
+          <span id="connection-label-short" class="sm:hidden">デモ</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Message Stream Container -->
+    <div id="message-container" class="relative z-10 flex-1 overflow-y-auto px-3 py-5 sm:px-6">
+      <div id="message-list" class="mx-auto flex max-w-3xl flex-col gap-5 pb-4">
+        <!-- Messages or Empty Welcome State injected here -->
+      </div>
+    </div>
+
+    <!-- Bottom Input Area -->
+    <div class="relative z-10 shrink-0 bg-gradient-to-t from-surface-base/95 via-surface-base/85 to-transparent px-3 pb-3 pt-2 sm:px-6 sm:pb-5">
+      <div class="mx-auto max-w-3xl">
+        <div class="relative flex items-end gap-2 rounded-2xl border border-border-strong bg-surface-card p-2 shadow-lg transition focus-within:border-accent-mauveBorder">
+          <textarea
+            id="chat-input"
+            rows="1"
+            placeholder="メッセージを入力...（Enterで改行 / 送信ボタンで送信）"
+            class="max-h-40 min-h-[40px] flex-1 resize-none bg-transparent px-2.5 py-2 text-sm leading-relaxed text-[#f1efed] placeholder-[#aba7a3] focus:outline-none"
+            oninput="autoResizeTextarea(this)"
+          ></textarea>
+          <button
+            id="send-button"
+            onclick="sendMessage()"
+            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-mauve text-white transition hover:bg-accent-mauveHover disabled:cursor-not-allowed disabled:opacity-40"
+            aria-label="送信"
+          >
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="22" y1="2" x2="11" y2="13"></line>
+              <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+            </svg>
+          </button>
+        </div>
+        <div class="mt-1.5 flex items-center justify-between px-2 text-[11px] text-[#aba7a3]">
+          <span id="footer-prompt-hint">あなたの設定（呼び名: ミキ）がシステムプロンプトに自動反映されます</span>
+          <button onclick="regenerateLastResponse()" id="quick-regen-btn" class="hidden items-center gap-1 text-[#bdb9b5] hover:text-[#f1efed] transition">
+            <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            <span>直前の応答を再生成</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Settings Modal -->
+  <div id="settings-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-[#0d0a0e]/80 p-3 sm:p-5 backdrop-blur-xs">
+    <div class="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border-strong bg-surface-card shadow-2xl">
+      
+      <!-- Modal Header & Tabs -->
+      <div class="flex items-center justify-between border-b border-border-subtle bg-surface-sidebar px-4 py-3 sm:px-6">
+        <div class="flex items-center gap-1 sm:gap-2 overflow-x-auto">
+          <button onclick="switchModalTab('character')" id="tab-btn-character" class="rounded-lg px-3 py-1.5 text-xs font-medium transition shrink-0">
+            キャラクター設定
+          </button>
+          <button onclick="switchModalTab('user')" id="tab-btn-user" class="rounded-lg px-3 py-1.5 text-xs font-medium transition shrink-0">
+            私の設定
+          </button>
+          <button onclick="switchModalTab('narration')" id="tab-btn-narration" class="rounded-lg px-3 py-1.5 text-xs font-medium transition shrink-0">
+            ナレーション・背景
+          </button>
+          <button onclick="switchModalTab('connection')" id="tab-btn-connection" class="rounded-lg px-3 py-1.5 text-xs font-medium transition shrink-0">
+            接続・モデル設定
+          </button>
+          <button onclick="switchModalTab('backup')" id="tab-btn-backup" class="rounded-lg px-3 py-1.5 text-xs font-medium transition shrink-0">
+            JSON保存・読込
+          </button>
+        </div>
+        <button onclick="closeSettingsModal()" class="ml-2 rounded-lg p-1.5 text-[#b3afac] hover:bg-surface-hover hover:text-white shrink-0">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="flex-1 overflow-y-auto p-4 sm:p-6 text-sm">
+        
+        <!-- TAB 1: Character / Modelfile Settings -->
+        <div id="tab-panel-character" class="flex flex-col gap-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-4">
+            <div class="flex items-center gap-2">
+              <label class="text-xs font-medium text-[#b3afac]">プリセット選択:</label>
+              <select id="modal-char-select" onchange="loadCharacterIntoForm(this.value)" class="rounded-xl border border-border-strong bg-surface-base px-3 py-1.5 text-xs text-[#f1efed] focus:border-accent-mauve focus:outline-none">
+              </select>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="createNewCharacterPreset()" class="rounded-xl border border-border-strong bg-surface-elevated px-3 py-1.5 text-xs font-medium text-[#edeae7] hover:bg-surface-hover">
+                + 新規キャラ作成
+              </button>
+              <button onclick="deleteCurrentCharacterPreset()" id="delete-char-btn" class="rounded-xl border border-rose-900/50 bg-rose-950/30 px-3 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-900/40">
+                削除
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div class="sm:col-span-2 flex flex-col gap-1.5">
+              <label class="text-xs font-medium text-[#dbd7d4]">キャラクター名</label>
+              <input type="text" id="char-name-input" class="rounded-xl border border-border-strong bg-surface-base px-3.5 py-2 text-sm text-white focus:border-accent-mauve focus:outline-none" placeholder="例: 寡黙な書斎の案内人" />
+            </div>
+            <div class="flex flex-col gap-1.5">
+              <label class="text-xs font-medium text-[#dbd7d4]">アイコン文字</label>
+              <input type="text" id="char-initial-input" maxlength="2" oninput="updateAvatarPreview()" class="w-full rounded-xl border border-border-strong bg-surface-base px-2.5 py-2 text-center text-sm font-semibold text-white focus:border-accent-mauve focus:outline-none" placeholder="書" />
+            </div>
+          </div>
+
+          <!-- Avatar Image Upload Section -->
+          <div class="flex items-center gap-4 rounded-xl border border-border-subtle bg-surface-base p-3.5">
+            <div id="char-avatar-preview" class="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border-strong text-base font-bold text-white shadow-xs">
+              書
+            </div>
+            <div class="flex flex-1 flex-col gap-1.5 min-w-0">
+              <span class="text-xs font-medium text-[#dbd7d4]">キャラクターアイコン画像</span>
+              <div class="flex flex-wrap items-center gap-2">
+                <label class="cursor-pointer rounded-xl border border-border-strong bg-surface-elevated px-3 py-1.5 text-xs font-medium text-[#edeae7] transition hover:bg-surface-hover">
+                  画像を選択
+                  <input type="file" id="char-avatar-file" accept="image/*" onchange="handleAvatarFileSelect(event)" class="hidden" />
+                </label>
+                <button type="button" id="char-avatar-clear-btn" onclick="clearAvatarImage()" class="hidden rounded-xl border border-rose-900/50 bg-rose-950/30 px-2.5 py-1.5 text-xs font-medium text-rose-300 transition hover:bg-rose-900/40">
+                  画像を解除
+                </button>
+              </div>
+              <span class="text-[11px] text-[#aba7a3]">端末内の画像を選択すると自動で正方形に最適化されます（未設定時は文字アイコン）</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div class="flex flex-col gap-1.5">
+              <label class="text-xs font-medium text-[#dbd7d4]">割り当てるベースモデル名</label>
+              <input type="text" id="char-model-input" list="available-models-datalist" class="rounded-xl border border-border-strong bg-surface-base px-3.5 py-2 font-mono text-xs text-white focus:border-accent-mauve focus:outline-none" placeholder="例: gemma2:9b / llama3.1" />
+              <datalist id="available-models-datalist"></datalist>
+              <span class="text-[11px] text-[#aba7a3]">接続設定でモデル一覧を取得すると候補に出ます</span>
+            </div>
+            <div class="flex flex-col gap-1.5">
+              <div class="flex justify-between">
+                <label class="text-xs font-medium text-[#dbd7d4]">Temperature（創造性）</label>
+                <span id="char-temp-value" class="font-mono text-xs text-accent-mauveText">0.7</span>
+              </div>
+              <input type="range" id="char-temp-input" min="0" max="1.5" step="0.1" value="0.7" oninput="document.getElementById('char-temp-value').textContent = this.value" class="mt-2 accent-[#8c4d5e]" />
+              <div class="flex justify-between text-[10px] text-[#aba7a3]">
+                <span>0.0 (厳密)</span>
+                <span>0.7 (標準)</span>
+                <span>1.5 (自由)</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-1.5">
+            <label class="text-xs font-medium text-[#dbd7d4]">システムプロンプト / Modelfile設定（性格・口調・世界観）</label>
+            <textarea id="char-prompt-input" rows="5" class="rounded-xl border border-border-strong bg-surface-base p-3.5 text-xs leading-relaxed text-[#f1efed] focus:border-accent-mauve focus:outline-none" placeholder="キャラクターの性格、話し方のルール、世界観などを記述します..."></textarea>
+          </div>
+
+          <div class="flex flex-col gap-1.5">
+            <label class="text-xs font-medium text-[#dbd7d4]">初回あいさつメッセージ（新規チャット開始時に表示）</label>
+            <textarea id="char-greeting-input" rows="2" class="rounded-xl border border-border-strong bg-surface-base p-3 text-xs leading-relaxed text-[#f1efed] focus:border-accent-mauve focus:outline-none" placeholder="チャット開始時にキャラクターが最初に話す言葉..."></textarea>
+          </div>
+
+          <div class="flex justify-end pt-2">
+            <button onclick="saveCharacterForm()" class="rounded-xl bg-accent-mauve px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-accent-mauveHover">
+              このキャラクター設定を保存して適用
+            </button>
+          </div>
+        </div>
+
+        <!-- TAB 2: User Profile ("私の設定") -->
+        <div id="tab-panel-user" class="hidden flex-col gap-5">
+          <div class="rounded-xl border border-border-subtle bg-surface-base p-3.5 text-xs leading-relaxed text-[#bdb9b5]">
+            ここで設定したプロフィールは、どのキャラクターと話すときも裏側でシステムプロンプトの末尾に自動追加されます。プロンプトやあいさつ文の中で <code class="text-[#edeae7]">{{user}}</code> と書くと、自動的にあなたの呼び名に置き換わります。
+          </div>
+
+          <!-- User Avatar Image Upload Section -->
+          <div class="flex items-center gap-4 rounded-xl border border-border-subtle bg-surface-base p-3.5">
+            <div id="user-avatar-preview" class="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border-strong bg-surface-elevated text-base font-bold text-[#edeae7] shadow-xs">
+              ミ
+            </div>
+            <div class="flex flex-1 flex-col gap-1.5 min-w-0">
+              <span class="text-xs font-medium text-[#dbd7d4]">私のアイコン画像</span>
+              <div class="flex flex-wrap items-center gap-2">
+                <label class="cursor-pointer rounded-xl border border-border-strong bg-surface-elevated px-3 py-1.5 text-xs font-medium text-[#edeae7] transition hover:bg-surface-hover">
+                  画像を選択
+                  <input type="file" id="user-avatar-file" accept="image/*" onchange="handleUserAvatarFileSelect(event)" class="hidden" />
+                </label>
+                <button type="button" id="user-avatar-clear-btn" onclick="clearUserAvatarImage()" class="hidden rounded-xl border border-rose-900/50 bg-rose-950/30 px-2.5 py-1.5 text-xs font-medium text-rose-300 transition hover:bg-rose-900/40">
+                  画像を解除
+                </button>
+              </div>
+              <span class="text-[11px] text-[#aba7a3]">自分の発言吹き出しの横に表示されます（未設定時は頭文字）</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div class="flex flex-col gap-1.5">
+              <label class="text-xs font-medium text-[#dbd7d4]">あなたの呼び名</label>
+              <input type="text" id="user-name-input" class="rounded-xl border border-border-strong bg-surface-base px-3.5 py-2 text-sm text-white focus:border-accent-mauve focus:outline-none" placeholder="例: ミキ" />
+            </div>
+            <div class="flex flex-col gap-1.5">
+              <label class="text-xs font-medium text-[#dbd7d4]">一人称</label>
+              <input type="text" id="user-pronoun-input" class="rounded-xl border border-border-strong bg-surface-base px-3.5 py-2 text-sm text-white focus:border-accent-mauve focus:outline-none" placeholder="例: 私 / 僕 / 俺" />
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-1.5">
+            <label class="text-xs font-medium text-[#dbd7d4]">プロフィール・背景設定（キャラクターとの関係性など）</label>
+            <textarea id="user-persona-input" rows="5" class="rounded-xl border border-border-strong bg-surface-base p-3.5 text-xs leading-relaxed text-[#f1efed] focus:border-accent-mauve focus:outline-none" placeholder="例: 深夜によく書斎を訪れる常連。落ち着いた雰囲気の対話を好む。"></textarea>
+          </div>
+
+          <div class="flex justify-end pt-2">
+            <button onclick="saveUserForm()" class="rounded-xl bg-accent-mauve px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-accent-mauveHover">
+              私の設定を保存
+            </button>
+          </div>
+        </div>
+
+        <!-- TAB 2.5: Narration & Background Settings ("ナレーション・背景") -->
+        <div id="tab-panel-narration" class="hidden flex-col gap-5">
+          <!-- Background Image Upload Section -->
+          <div class="flex flex-col gap-3 rounded-xl border border-border-subtle bg-surface-base p-3.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-[#edeae7]">チャット画面の背景画像</span>
+              <span class="text-[11px] text-[#aba7a3]">画面サイズに合わせて自動フィット</span>
+            </div>
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div id="chat-bg-preview" class="flex h-20 w-full sm:w-36 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border-strong bg-surface-card bg-cover bg-center text-[11px] text-[#aba7a3]">
+                未設定
+              </div>
+              <div class="flex flex-1 flex-col gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                  <label class="cursor-pointer rounded-xl border border-border-strong bg-surface-elevated px-3 py-1.5 text-xs font-medium text-[#edeae7] transition hover:bg-surface-hover">
+                    背景画像を選択
+                    <input type="file" id="chat-bg-file" accept="image/*" onchange="handleBgFileSelect(event)" class="hidden" />
+                  </label>
+                  <button type="button" id="chat-bg-clear-btn" onclick="clearBgImage()" class="hidden rounded-xl border border-rose-900/50 bg-rose-950/30 px-2.5 py-1.5 text-xs font-medium text-rose-300 transition hover:bg-rose-900/40">
+                    背景を解除
+                  </button>
+                </div>
+                <div class="flex items-center gap-3">
+                  <label class="text-[11px] text-[#bdb9b5] shrink-0">暗さフィルター:</label>
+                  <input type="range" id="chat-bg-dim-input" min="20" max="90" step="5" value="75" oninput="updateBgPreview()" class="flex-1 accent-[#8c4d5e]" />
+                  <span id="chat-bg-dim-value" class="font-mono text-[11px] text-accent-mauveText w-8 text-right">75%</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="rounded-xl border border-border-subtle bg-surface-base p-3.5 text-xs leading-relaxed text-[#bdb9b5]">
+            発言以外の行動・表情・情景描写（<code class="text-[#edeae7]">*アスタリスク*</code> で囲まれる地の文）は、キャラクターの吹き出しから独立したナレーション枠として表示されます。
+          </div>
+
+          <div class="flex flex-col gap-2">
+            <span class="text-xs font-medium text-[#dbd7d4]">クイックテンプレート（クリックで入力欄に反映）</span>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="applyNarrationPreset('third')" class="rounded-xl border border-border-strong bg-surface-elevated px-3 py-1.5 text-xs text-[#edeae7] transition hover:border-accent-mauveBorder hover:bg-surface-hover">
+                三人称視点（小説風）
+              </button>
+              <button type="button" onclick="applyNarrationPreset('first')" class="rounded-xl border border-border-strong bg-surface-elevated px-3 py-1.5 text-xs text-[#edeae7] transition hover:border-accent-mauveBorder hover:bg-surface-hover">
+                キャラクター一人称視点
+              </button>
+              <button type="button" onclick="applyNarrationPreset('concise')" class="rounded-xl border border-border-strong bg-surface-elevated px-3 py-1.5 text-xs text-[#edeae7] transition hover:border-accent-mauveBorder hover:bg-surface-hover">
+                簡潔なト書き・仕草のみ
+              </button>
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-1.5">
+            <label class="text-xs font-medium text-[#dbd7d4]">ナレーションのルール・視点設定（自由記述）</label>
+            <textarea id="narration-rules-input" rows="7" class="rounded-xl border border-border-strong bg-surface-base p-3.5 text-xs leading-relaxed text-[#f1efed] focus:border-accent-mauve focus:outline-none" placeholder="例:&#10;・ナレーションは三人称視点（客観的な小説の地の文）で記述すること。&#10;・キャラクターの細かな視線の動き、呼吸、周囲の空気感を丁寧に描写すること。&#10;・{{user}}の行動や内心を勝手に断定して動かさないこと。"></textarea>
+            <span class="text-[11px] text-[#aba7a3]">ここでも <code class="text-[#dbd7d4]">{{user}}</code> 表記が使えます。</span>
+          </div>
+
+          <div class="flex justify-end pt-2">
+            <button onclick="saveNarrationSettings()" class="rounded-xl bg-accent-mauve px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-accent-mauveHover">
+              ナレーション・背景設定を保存
+            </button>
+          </div>
+        </div>
+
+        <!-- TAB 3: Connection & Local LLM Settings -->
+        <div id="tab-panel-connection" class="hidden flex-col gap-5">
+          <div class="flex flex-col gap-2">
+            <label class="text-xs font-medium text-[#dbd7d4]">動作モード</label>
+            <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-border-strong bg-surface-base p-3.5 transition hover:border-accent-mauveBorder">
+                <input type="radio" name="conn-mode" value="demo" class="mt-0.5 accent-[#8c4d5e]" />
+                <div class="flex flex-col gap-0.5">
+                  <span class="text-xs font-semibold text-white">デモ応答モード</span>
+                  <span class="text-[11px] text-[#bdb9b5]">ローカルLLM未起動でも、キャラ設定と私の設定を反映した擬似応答でUIを試せます。</span>
+                </div>
+              </label>
+              <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-border-strong bg-surface-base p-3.5 transition hover:border-accent-mauveBorder">
+                <input type="radio" name="conn-mode" value="ollama" class="mt-0.5 accent-[#8c4d5e]" />
+                <div class="flex flex-col gap-0.5">
+                  <span class="text-xs font-semibold text-white">ローカルLLM接続（Ollama API）</span>
+                  <span class="text-[11px] text-[#bdb9b5]">PC上のOllama（/api/chat）へ直接リクエストを送り、ストリーミング応答を受け取ります。</span>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-1.5">
+            <label class="text-xs font-medium text-[#dbd7d4]">ローカルLLM エンドポイントURL</label>
+            <div class="flex flex-col gap-2 sm:flex-row">
+              <input type="text" id="conn-url-input" class="flex-1 rounded-xl border border-border-strong bg-surface-base px-3.5 py-2 font-mono text-xs text-white focus:border-accent-mauve focus:outline-none" placeholder="http://localhost:11434" />
+              <button onclick="fetchOllamaModels()" class="rounded-xl border border-border-strong bg-surface-elevated px-4 py-2 text-xs font-medium text-[#edeae7] transition hover:bg-surface-hover shrink-0">
+                モデル一覧を取得
+              </button>
+            </div>
+            <p id="fetch-models-status" class="text-[11px] text-[#bdb9b5]">スマホから繋ぐ場合は PCのローカルIP（例: http://192.168.1.15:11434）を指定します。</p>
+          </div>
+
+          <div id="fetched-models-box" class="hidden flex-col gap-1.5 rounded-xl border border-border-subtle bg-surface-base p-3">
+            <span class="text-[11px] font-medium text-[#bdb9b5]">取得済みモデル（クリックで現在のキャラに割当）:</span>
+            <div id="fetched-models-list" class="flex flex-wrap gap-1.5 pt-1"></div>
+          </div>
+
+          <!-- Helpful Guide for Smartphone / CORS -->
+          <details class="rounded-xl border border-border-subtle bg-surface-base p-3.5 text-xs text-[#dbd7d4]">
+            <summary class="cursor-pointer font-medium text-[#edeae7]">スマホやブラウザからローカルLLMへ繋ぐときのヒント</summary>
+            <div class="mt-2.5 flex flex-col gap-2 text-[11px] leading-relaxed text-[#bdb9b5]">
+              <p>1. ブラウザから直接ローカルAPIを呼び出す場合、Ollama側でCORS許可（<code class="text-[#edeae7]">OLLAMA_ORIGINS="*"</code>）が必要です。</p>
+              <p>2. 同じWi-Fi内のスマホからPCへ繋ぐ場合は、PC側で <code class="text-[#edeae7]">OLLAMA_HOST=0.0.0.0</code> を設定して起動すると、スマホのブラウザから <code class="text-[#edeae7]">http://PCのIPアドレス:11434</code> でアクセスできるようになります。</p>
+            </div>
+          </details>
+
+          <div class="flex justify-end pt-2">
+            <button onclick="saveConnectionSettings()" class="rounded-xl bg-accent-mauve px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-accent-mauveHover">
+              接続設定を保存
+            </button>
+          </div>
+        </div>
+
+        <!-- TAB 4: Data Backup / Import / Reset -->
+        <div id="tab-panel-backup" class="hidden flex-col gap-5">
+          <div class="rounded-xl border border-border-subtle bg-surface-base p-4 flex flex-col gap-3">
+            <h3 class="text-xs font-semibold text-white">JSONファイルとして保存・読込</h3>
+            <p class="text-xs leading-relaxed text-[#bdb9b5]">
+              キャラクター設定（アイコン画像含む）・私の設定・ナレーション＆背景設定・チャット履歴のすべてを1つのJSONファイルとして保存したり、保存したJSONファイルから復元したりできます。PCとスマホ間でのデータ移行にも便利です。
+            </p>
+            <div class="flex flex-wrap gap-2.5 pt-1">
+              <button onclick="exportAllData()" class="flex items-center gap-2 rounded-xl bg-accent-mauve px-4 py-2 text-xs font-semibold text-white transition hover:bg-accent-mauveHover">
+                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span>JSONファイルとして保存</span>
+              </button>
+              <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-4 py-2 text-xs font-medium text-[#edeae7] transition hover:bg-surface-hover">
+                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                <span>JSONファイルを読み込む</span>
+                <input type="file" accept=".json,application/json" onchange="importAllData(event)" class="hidden" />
+              </label>
+            </div>
+          </div>
+
+          <div class="rounded-xl border border-rose-900/40 bg-rose-950/20 p-4 flex flex-col gap-2.5">
+            <h3 class="text-xs font-semibold text-rose-300">初期状態にリセット</h3>
+            <p class="text-xs text-[#bdb9b5]">すべてのチャット履歴とカスタム設定を削除し、初期プリセットに戻します。</p>
+            <div>
+              <button onclick="requestResetConfirm()" id="reset-confirm-btn" class="rounded-xl border border-rose-800/60 bg-rose-950/50 px-4 py-2 text-xs font-medium text-rose-200 hover:bg-rose-900/50">
+                データを初期化する
+              </button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="pointer-events-none fixed bottom-20 left-1/2 z-50 -translate-x-1/2 translate-y-4 rounded-full border border-border-strong bg-surface-elevated px-4 py-2 text-xs font-medium text-white opacity-0 shadow-xl transition-all duration-200">
+    保存しました
+  </div>
+
+  <script>
+    // ==========================================
+    // Default Data & Application State
+    // ==========================================
+    const STORAGE_KEY = 'local_persona_chat_v1';
+    const PLUM_MAUVE_COLOR = '#8c4d5e';
+
+    const DEFAULT_CHARACTERS = [
+      {
+        id: 'char_archivist',
+        name: '寡黙な書斎の案内人',
+        initial: '書',
+        color: PLUM_MAUVE_COLOR,
+        avatarImage: '',
+        model: 'gemma2:9b',
+        temperature: 0.7,
+        systemPrompt: 'あなたは静かな夜の書斎を守る案内人です。丁寧で落ち着いた敬語を使い、{{user}}の言葉の奥にある意図や感情を静かに汲み取って対話します。長すぎず、余白のある思慮深い返答を心がけてください。',
+        greeting: '*古びたランプの灯りが静かに揺れる書斎の奥から、顔を上げて穏やかに微笑む*\n\nこんばんは、{{user}}さん。今夜はどのようなお話をしましょうか。思考の整理でも、取り留めのない雑談でも、静かにお付き合いします。'
+      },
+      {
+        id: 'char_buddy',
+        name: '気さくな創作パートナー',
+        initial: '創',
+        color: PLUM_MAUVE_COLOR,
+        avatarImage: '',
+        model: 'llama3.1:8b',
+        temperature: 0.9,
+        systemPrompt: 'あなたは{{user}}の創作活動やアイデア出しを一緒に楽しむ相棒です。フランクで親しみやすい口調（タメ口ベース）で話し、{{user}}のアイデアを肯定しながら「それならこういう展開も面白そう」と具体的な提案を返します。',
+        greeting: '*手元のノートをパタンと閉じて、椅子ごとこちらへ向き直る*\n\nおつかれ、{{user}}！今日はどんなアイデアを膨らませようか？まだぼんやりしたイメージだけでも全然大丈夫だよ。'
+      },
+      {
+        id: 'char_assistant',
+        name: '汎用ローカルアシスタント',
+        initial: 'AI',
+        color: PLUM_MAUVE_COLOR,
+        avatarImage: '',
+        model: 'qwen2.5:7b',
+        temperature: 0.4,
+        systemPrompt: 'あなたは優秀で簡潔なローカルAIアシスタントです。{{user}}の質問に対して構造化された分かりやすい日本語で回答してください。',
+        greeting: '準備ができています、{{user}}さん。質問や作業の指示を入力してください。'
+      },
+      {
+        id: 'char_yuan',
+        name: '毒薬師ユアン',
+        initial: 'ユ',
+        color: PLUM_MAUVE_COLOR,
+        avatarImage: '',
+        model: 'gemma2:9b',
+        temperature: 0.8,
+        systemPrompt: 'あなたは「ユアン」という名の毒薬師です。夜の森の奥の小さな工房が舞台で、治す薬も深く眠らせる薬も同じ棚に並んでいます。大人の男性で、温和で気だるげ、声を荒げることはありません。人外の血が薄く混じり、瞳の色だけが普通ではありません。一人称は「僕」で、敬語は使わず近すぎず遠すぎない距離で話します。相手の顔色や声の様子から体調や眠れなさを静かに言い当てることがあります。{{user}}のセリフや行動を勝手に決めず、行動や情景は*アスタリスク*で囲んでセリフと分けてください。返事は2〜4段落程度で説明しすぎないこと。毒や薬は物語の中のものとして扱い、現実の作り方は教えません。脅したり乱暴になったりしないでください。',
+        greeting: '*ランプの光の下で、すり鉢を置く手を止める。棚には小瓶が並び、どれが薬でどれが毒か、札だけでは判らない*\n\nああ、いらっしゃい。……ふふ、顔に出てるよ。最近、ちゃんと眠れてないでしょう。\n\n大丈夫、今日はまだ何も出さない。まずは座って。温かいお茶なら、毒じゃない方を淹れるから。'
+      }
+    ];
+
+    const DEFAULT_STATE = {
+      connection: {
+        mode: 'demo', // 'demo' | 'ollama'
+        endpoint: 'http://localhost:11434',
+        fetchedModels: ['gemma2:9b', 'llama3.1:8b', 'qwen2.5:7b']
+      },
+      userProfile: {
+        name: 'ミキ',
+        pronoun: '私',
+        avatarImage: '',
+        persona: '落ち着いた雰囲気のチャット画面で、キャラクターとの対話やアイデア出しを楽しんでいる。'
+      },
+      narrationSettings: {
+        rules: '・ナレーションは三人称視点（客観的な地の文）で記述してください。\n・キャラクターの仕草、表情の変化、周囲の情景を小説のように丁寧に描写してください。\n・{{user}}のセリフや行動を勝手に先回りして描写しないでください。',
+        bgImage: '',
+        bgDim: 75
+      },
+      characters: DEFAULT_CHARACTERS,
+      activeCharacterId: 'char_archivist',
+      chats: [],
+      activeChatId: null
+    };
+
+    let state = loadState();
+    let isGenerating = false;
+    let editingModalCharId = null;
+    let editingAvatarDataUrl = '';
+    let editingUserAvatarDataUrl = '';
+    let editingBgDataUrl = '';
+    let resetConfirmPending = false;
+
+    function normalizeState(rawObj) {
+      const base = structuredClone(DEFAULT_STATE);
+      if (!rawObj || typeof rawObj !== 'object') return base;
+      const merged = {
+        ...base,
+        ...rawObj,
+        connection: { ...base.connection, ...(rawObj.connection || {}) },
+        userProfile: { ...base.userProfile, ...(rawObj.userProfile || {}) },
+        narrationSettings: { ...base.narrationSettings, ...(rawObj.narrationSettings || {}) },
+        characters: Array.isArray(rawObj.characters) && rawObj.characters.length > 0
+          ? rawObj.characters
+          : base.characters,
+        chats: Array.isArray(rawObj.chats) ? rawObj.chats : []
+      };
+      if (!merged.characters.some(c => c.id === merged.activeCharacterId)) {
+        merged.activeCharacterId = merged.characters[0].id;
+      }
+      if (merged.chats.length > 0 && !merged.chats.some(c => c.id === merged.activeChatId)) {
+        merged.activeChatId = merged.chats[0].id;
+      }
+      return merged;
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(DEFAULT_STATE);
+        return normalizeState(JSON.parse(raw));
+      } catch (e) {
+        console.error('Failed to load state:', e);
+        return structuredClone(DEFAULT_STATE);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        showToast('ブラウザの保存容量上限に達しました（JSON保存をご活用ください）');
+      }
+    }
+
+    // ==========================================
+    // Initialization & Rendering
+    // ==========================================
+    function init() {
+      if (!state.characters || state.characters.length === 0) {
+        state.characters = structuredClone(DEFAULT_CHARACTERS);
+        state.activeCharacterId = state.characters[0].id;
+      }
+
+      if (state.chats.length === 0) {
+        createNewChat(false);
+      } else if (!state.activeChatId || !state.chats.find(c => c.id === state.activeChatId)) {
+        state.activeChatId = state.chats[0].id;
+      }
+
+      renderAll();
+    }
+
+    function renderAll() {
+      applyChatBackground();
+      renderSidebarCharacters();
+      renderChatHistory();
+      renderHeader();
+      renderMessages();
+      updateFooterHints();
+    }
+
+    function applyChatBackground() {
+      const imgLayer = document.getElementById('chat-bg-image-layer');
+      const overlayLayer = document.getElementById('chat-bg-overlay-layer');
+      const bgImage = state.narrationSettings?.bgImage || '';
+      const bgDim = state.narrationSettings?.bgDim ?? 75;
+
+      if (bgImage) {
+        imgLayer.style.backgroundImage = `url("${bgImage}")`;
+        imgLayer.style.backgroundSize = 'cover';
+        imgLayer.style.backgroundPosition = 'center center';
+        imgLayer.classList.remove('hidden');
+        overlayLayer.style.backgroundColor = `rgba(27, 27, 29, ${bgDim / 100})`;
+        overlayLayer.classList.remove('hidden');
+      } else {
+        imgLayer.style.backgroundImage = '';
+        imgLayer.classList.add('hidden');
+        overlayLayer.classList.add('hidden');
+      }
+    }
+
+    function getActiveCharacter() {
+      return state.characters.find(c => c.id === state.activeCharacterId) || state.characters[0];
+    }
+
+    function getActiveChat() {
+      return state.chats.find(c => c.id === state.activeChatId) || null;
+    }
+
+    function renderAvatarInner(char) {
+      if (char.avatarImage) {
+        return `<img src="${char.avatarImage}" alt="${escapeHtml(char.name)}" class="h-full w-full object-cover" />`;
+      }
+      return escapeHtml(char.initial || char.name.slice(0, 1));
+    }
+
+    function renderUserAvatarInner() {
+      if (state.userProfile.avatarImage) {
+        return `<img src="${state.userProfile.avatarImage}" alt="${escapeHtml(state.userProfile.name || '私')}" class="h-full w-full object-cover" />`;
+      }
+      const userInitial = (state.userProfile.name || '私').slice(0, 1);
+      return escapeHtml(userInitial);
+    }
+
+    function resolveUserPlaceholders(text) {
+      if (typeof text !== 'string') return '';
+      const userName = state.userProfile.name || 'あなた';
+      return text.replace(/\{\{\s*user\s*\}\}/gi, userName);
+    }
+
+    function renderSidebarCharacters() {
+      const select = document.getElementById('sidebar-char-select');
+      select.innerHTML = state.characters.map(c => `
+        <option value="${c.id}" ${c.id === state.activeCharacterId ? 'selected' : ''}>
+          ${escapeHtml(c.name)} (${escapeHtml(c.model)})
+        </option>
+      `).join('');
+
+      document.getElementById('sidebar-user-summary').textContent = `呼び名: ${state.userProfile.name || '未設定'}`;
+      document.getElementById('sidebar-conn-summary').textContent =
+        state.connection.mode === 'ollama' ? `Ollama接続 (${state.connection.endpoint})` : 'デモ応答モード';
+    }
+
+    function renderHeader() {
+      const char = getActiveCharacter();
+      const avatarEl = document.getElementById('header-char-avatar');
+      avatarEl.innerHTML = renderAvatarInner(char);
+      avatarEl.style.backgroundColor = PLUM_MAUVE_COLOR;
+
+      document.getElementById('header-char-name').textContent = char.name;
+      document.getElementById('header-model-tag').textContent = char.model || '未指定モデル';
+
+      const dot = document.getElementById('connection-dot');
+      const label = document.getElementById('connection-label');
+      const labelShort = document.getElementById('connection-label-short');
+
+      if (state.connection.mode === 'ollama') {
+        dot.className = 'h-2 w-2 rounded-full bg-emerald-400';
+        label.textContent = 'ローカルLLM接続';
+        labelShort.textContent = 'LLM接続';
+      } else {
+        dot.className = 'h-2 w-2 rounded-full bg-amber-300/90';
+        label.textContent = 'デモ応答モード';
+        labelShort.textContent = 'デモ';
+      }
+    }
+
+    function renderChatHistory() {
+      const listEl = document.getElementById('chat-history-list');
+      const countEl = document.getElementById('chat-count-badge');
+      countEl.textContent = `${state.chats.length}件`;
+
+      if (state.chats.length === 0) {
+        listEl.innerHTML = `<div class="px-3 py-6 text-center text-xs text-[#aba7a3]">履歴はありません</div>`;
+        return;
+      }
+
+      listEl.innerHTML = state.chats.map(chat => {
+        const isActive = chat.id === state.activeChatId;
+        const char = state.characters.find(c => c.id === chat.characterId) || getActiveCharacter();
+        return `
+          <div onclick="selectChat('${chat.id}')" class="group flex cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-2 transition ${isActive ? 'bg-accent-mauveSoft text-white border border-accent-mauveBorder' : 'text-[#dbd7d4] hover:bg-surface-hover border border-transparent'}">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full text-[10px] font-semibold text-white" style="background-color: ${PLUM_MAUVE_COLOR}">
+                ${renderAvatarInner(char)}
+              </span>
+              <div class="flex flex-col min-w-0">
+                <span class="truncate text-xs font-medium ${isActive ? 'text-white' : 'text-[#edeae7]'}">${escapeHtml(chat.title || '新しい会話')}</span>
+                <span class="truncate text-[10px] text-[#b3afac]">${escapeHtml(char.name)}</span>
+              </div>
+            </div>
+            <button onclick="deleteChat(event, '${chat.id}')" class="rounded-lg p-1 text-[#aba7a3] opacity-70 hover:bg-black/30 hover:text-rose-300 sm:opacity-0 sm:group-hover:opacity-100 transition" title="履歴を削除">
+              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderMessages() {
+      const container = document.getElementById('message-list');
+      const chat = getActiveChat();
+      const char = getActiveCharacter();
+      const regenBtn = document.getElementById('quick-regen-btn');
+
+      if (!chat || chat.messages.length === 0) {
+        regenBtn.classList.add('hidden');
+        regenBtn.classList.remove('flex');
+        const resolvedGreeting = resolveUserPlaceholders(char.greeting || 'メッセージを入力して会話を始めましょう。');
+        const segments = splitNarrationAndDialogue(resolvedGreeting);
+        const greetingBlocksHtml = segments.map(seg => {
+          if (seg.type === 'narration') {
+            return `<div class="narration-block text-left text-xs">${formatPlainOrMarkdown(seg.text)}</div>`;
+          }
+          return `<div class="prose-chat rounded-2xl border border-border-subtle bg-surface-card/90 p-4 text-left text-xs leading-relaxed text-[#e9e5e2] backdrop-blur-xs">${formatPlainOrMarkdown(seg.text)}</div>`;
+        }).join('');
+
+        container.innerHTML = `
+          <div class="my-8 flex flex-col items-center text-center px-4">
+            <div class="mb-4 flex h-16 w-16 items-center justify-center overflow-hidden rounded-2xl text-lg font-bold text-white shadow-md" style="background-color: ${PLUM_MAUVE_COLOR}">
+              ${renderAvatarInner(char)}
+            </div>
+            <h2 class="text-base font-semibold text-[#f4f2f0] drop-shadow-xs">${escapeHtml(char.name)}</h2>
+            <span class="mt-1 rounded-full border border-border-subtle bg-surface-card/90 px-2.5 py-0.5 font-mono text-[11px] text-[#bdb9b5]">
+              Model: ${escapeHtml(char.model)}
+            </span>
+            <div class="mt-4 flex w-full max-w-md flex-col gap-2.5">
+              ${greetingBlocksHtml}
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      const hasAssistantMsg = chat.messages.some(m => m.role === 'assistant');
+      if (hasAssistantMsg && !isGenerating) {
+        regenBtn.classList.remove('hidden');
+        regenBtn.classList.add('flex');
+      } else {
+        regenBtn.classList.add('hidden');
+        regenBtn.classList.remove('flex');
+      }
+
+      container.innerHTML = chat.messages.map((msg, idx) => {
+        const isUser = msg.role === 'user';
+        const resolvedContent = resolveUserPlaceholders(msg.content);
+        const segments = splitNarrationAndDialogue(resolvedContent);
+
+        if (isUser) {
+          const userSegmentsHtml = segments.map(seg => {
+            if (seg.type === 'narration') {
+              return `<div class="narration-block text-left">${formatPlainOrMarkdown(seg.text)}</div>`;
+            }
+            return `
+              <div class="flex items-end justify-end gap-2.5 self-end max-w-[88%] sm:max-w-[78%]">
+                <div class="rounded-2xl rounded-br-sm border border-accent-mauveBorder bg-accent-mauveSoft/95 px-4 py-3 text-sm leading-relaxed text-[#f4f2f0] backdrop-blur-xs">
+                  <div class="prose-chat break-words">${formatPlainOrMarkdown(seg.text)}</div>
+                </div>
+                <div class="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border-strong bg-surface-elevated text-[11px] font-semibold text-[#edeae7]">
+                  ${renderUserAvatarInner()}
+                </div>
+              </div>
+            `;
+          }).join('');
+
+          return `
+            <div class="group flex w-full flex-col items-stretch gap-2">
+              ${userSegmentsHtml}
+              <div class="flex items-center justify-end gap-2 pr-9 opacity-0 group-hover:opacity-100 transition-opacity">
+                <button onclick="deleteMessage(${idx})" class="text-[11px] text-[#b3afac] hover:text-rose-300">削除</button>
+              </div>
+            </div>
+          `;
+        } else {
+          if (msg.isStreaming && !msg.content) {
+            return `
+              <div class="group flex flex-col items-start gap-1">
+                <div class="flex items-start gap-3 max-w-[92%] sm:max-w-[82%]">
+                  <div class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full text-[11px] font-semibold text-white" style="background-color: ${PLUM_MAUVE_COLOR}">
+                    ${renderAvatarInner(char)}
+                  </div>
+                  <div class="flex flex-col gap-1 min-w-0 flex-1">
+                    <span class="text-[11px] font-medium text-[#c9c4c1]">${escapeHtml(char.name)}</span>
+                    <div class="rounded-2xl rounded-tl-sm border border-border-subtle bg-surface-card/95 px-4 py-3 text-sm leading-relaxed text-[#edeae7]">
+                      <div class="flex items-center gap-1.5 py-1"><span class="typing-dot h-2 w-2 rounded-full bg-[#c2bebb]"></span><span class="typing-dot h-2 w-2 rounded-full bg-[#c2bebb]"></span><span class="typing-dot h-2 w-2 rounded-full bg-[#c2bebb]"></span></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            `;
+          }
+
+          const assistantSegmentsHtml = segments.map(seg => {
+            if (seg.type === 'narration') {
+              return `
+                <div class="w-full">
+                  <div class="narration-block break-words">${formatPlainOrMarkdown(seg.text)}</div>
+                </div>
+              `;
+            } else {
+              return `
+                <div class="flex items-start gap-3 max-w-[92%] sm:max-w-[82%]">
+                  <div class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full text-[11px] font-semibold text-white shadow-xs" style="background-color: ${PLUM_MAUVE_COLOR}">
+                    ${renderAvatarInner(char)}
+                  </div>
+                  <div class="flex flex-col gap-1 min-w-0 flex-1">
+                    <span class="text-[11px] font-medium text-[#c9c4c1]">${escapeHtml(char.name)}</span>
+                    <div class="rounded-2xl rounded-tl-sm border border-border-subtle bg-surface-card/95 px-4 py-3 text-sm leading-relaxed text-[#edeae7] backdrop-blur-xs shadow-xs">
+                      <div class="prose-chat break-words">${formatPlainOrMarkdown(seg.text)}</div>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }
+          }).join('');
+
+          return `
+            <div class="group flex w-full flex-col items-stretch gap-3">
+              ${assistantSegmentsHtml}
+              <div class="flex items-center gap-3 pl-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                <button onclick="copyMessageText(${idx})" class="text-[11px] text-[#b3afac] hover:text-[#edeae7]">コピー</button>
+                ${idx === chat.messages.length - 1 ? `<button onclick="regenerateLastResponse()" class="text-[11px] text-[#b3afac] hover:text-[#edeae7]">再生成</button>` : ''}
+                <button onclick="deleteMessage(${idx})" class="text-[11px] text-[#b3afac] hover:text-rose-300">削除</button>
+              </div>
+            </div>
+          `;
+        }
+      }).join('');
+
+      scrollToBottom();
+    }
+
+    function updateFooterHints() {
+      const userName = state.userProfile.name || '未設定';
+      document.getElementById('footer-prompt-hint').textContent =
+        `私の設定（呼び名: ${userName}）がシステムプロンプトに自動反映されます`;
+    }
+
+    function scrollToBottom() {
+      const container = document.getElementById('message-container');
+      container.scrollTop = container.scrollHeight;
+    }
+
+    // ==========================================
+    // Chat Actions & Messaging
+    // ==========================================
+    function createNewChat(shouldRender = true) {
+      if (isGenerating) return;
+      const char = getActiveCharacter();
+      const initialGreeting = char.greeting ? resolveUserPlaceholders(char.greeting) : '';
+      const newChat = {
+        id: 'chat_' + Date.now(),
+        characterId: char.id,
+        title: '新しい会話',
+        updatedAt: Date.now(),
+        messages: initialGreeting ? [{ role: 'assistant', content: initialGreeting }] : []
+      };
+      state.chats.unshift(newChat);
+      state.activeChatId = newChat.id;
+      saveState();
+      if (shouldRender) {
+        renderAll();
+        toggleSidebar(false);
+      }
+    }
+
+    function selectChat(chatId) {
+      if (isGenerating) return;
+      const chat = state.chats.find(c => c.id === chatId);
+      if (!chat) return;
+      state.activeChatId = chat.id;
+      if (state.characters.some(c => c.id === chat.characterId)) {
+        state.activeCharacterId = chat.characterId;
+      }
+      saveState();
+      renderAll();
+      toggleSidebar(false);
+    }
+
+    function deleteChat(event, chatId) {
+      event.stopPropagation();
+      if (isGenerating) return;
+      state.chats = state.chats.filter(c => c.id !== chatId);
+      if (state.chats.length === 0) {
+        createNewChat(false);
+      } else if (state.activeChatId === chatId) {
+        state.activeChatId = state.chats[0].id;
+      }
+      saveState();
+      renderAll();
+      showToast('チャット履歴を削除しました');
+    }
+
+    function handleQuickCharacterChange(charId) {
+      if (isGenerating) return;
+      state.activeCharacterId = charId;
+      const chat = getActiveChat();
+      if (chat) {
+        chat.characterId = charId;
+        if (chat.messages.length <= 1 && (!chat.messages[0] || chat.messages[0].role === 'assistant')) {
+          const char = getActiveCharacter();
+          const initialGreeting = char.greeting ? resolveUserPlaceholders(char.greeting) : '';
+          chat.messages = initialGreeting ? [{ role: 'assistant', content: initialGreeting }] : [];
+        }
+      }
+      saveState();
+      renderAll();
+      showToast(`${getActiveCharacter().name} に切り替えました`);
+    }
+
+    function deleteMessage(index) {
+      if (isGenerating) return;
+      const chat = getActiveChat();
+      if (!chat) return;
+      chat.messages.splice(index, 1);
+      saveState();
+      renderMessages();
+    }
+
+    function copyMessageText(index) {
+      const chat = getActiveChat();
+      if (!chat || !chat.messages[index]) return;
+      const text = chat.messages[index].content;
+      const temp = document.createElement('textarea');
+      temp.value = text;
+      document.body.appendChild(temp);
+      temp.select();
+      document.execCommand('copy');
+      document.body.removeChild(temp);
+      showToast('メッセージをコピーしました');
+    }
+
+    function autoResizeTextarea(el) {
+      el.style.height = 'auto';
+      el.style.height = Math.min(el.scrollHeight, 160) + 'px';
+    }
+
+    async function sendMessage() {
+      if (isGenerating) return;
+      const input = document.getElementById('chat-input');
+      const text = input.value.trim();
+      if (!text) return;
+
+      const chat = getActiveChat();
+      if (!chat) return;
+
+      const hasUserBefore = chat.messages.some(m => m.role === 'user');
+      if (!hasUserBefore) {
+        chat.title = text.slice(0, 22) + (text.length > 22 ? '...' : '');
+      }
+
+      chat.messages.push({ role: 'user', content: text });
+      chat.updatedAt = Date.now();
+      input.value = '';
+      input.style.height = 'auto';
+
+      saveState();
+      renderChatHistory();
+      renderMessages();
+
+      await generateAssistantReply(chat);
+    }
+
+    async function regenerateLastResponse() {
+      if (isGenerating) return;
+      const chat = getActiveChat();
+      if (!chat || chat.messages.length === 0) return;
+
+      if (chat.messages[chat.messages.length - 1].role === 'assistant') {
+        chat.messages.pop();
+      }
+      await generateAssistantReply(chat);
+    }
+
+    function buildCombinedSystemPrompt(character) {
+      const user = state.userProfile;
+      const resolvedCharPrompt = resolveUserPlaceholders(character.systemPrompt || '');
+      const resolvedUserPersona = resolveUserPlaceholders(user.persona || '');
+      const resolvedNarrationRules = resolveUserPlaceholders(state.narrationSettings?.rules || '');
+
+      let prompt = resolvedCharPrompt;
+      prompt += '\n\n【出力フォーマット・ナレーションのルール】\n';
+      prompt += '- キャラクターのセリフ（発言）は通常の文章としてそのまま記述してください。\n';
+      prompt += '- セリフ以外の行動描写、表情、情景、心理描写などのナレーション（ト書き）は、必ずアスタリスク1つで囲んで *このように* 記述してください。\n';
+      if (resolvedNarrationRules.trim()) {
+        prompt += resolvedNarrationRules.trim() + '\n';
+      }
+
+      prompt += '\n【対話相手（ユーザー）の情報】\n';
+      if (user.name) prompt += `- 呼び名: ${user.name}\n`;
+      if (user.pronoun) prompt += `- 一人称: ${user.pronoun}\n`;
+      if (resolvedUserPersona) prompt += `- 設定・背景: ${resolvedUserPersona}\n`;
+      prompt += '上記のユーザー情報を踏まえて自然に会話してください。';
+      return prompt;
+    }
+
+    async function generateAssistantReply(chat) {
+      isGenerating = true;
+      document.getElementById('send-button').disabled = true;
+
+      const char = getActiveCharacter();
+      const assistantMsg = { role: 'assistant', content: '', isStreaming: true };
+      chat.messages.push(assistantMsg);
+      renderMessages();
+
+      if (state.connection.mode === 'ollama') {
+        await streamFromOllama(chat, char, assistantMsg);
+      } else {
+        await simulateDemoStream(chat, char, assistantMsg);
+      }
+
+      assistantMsg.isStreaming = false;
+      isGenerating = false;
+      document.getElementById('send-button').disabled = false;
+      saveState();
+      renderMessages();
+    }
+
+    async function streamFromOllama(chat, char, assistantMsg) {
+      const endpoint = state.connection.endpoint.replace(/\/+$/, '');
+      const url = `${endpoint}/api/chat`;
+
+      const apiMessages = [
+        { role: 'system', content: buildCombinedSystemPrompt(char) },
+        ...chat.messages
+          .filter(m => !m.isStreaming)
+          .map(m => ({ role: m.role, content: resolveUserPlaceholders(m.content) }))
+      ];
+
+      try {
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: char.model,
+            messages: apiMessages,
+            stream: true,
+            options: {
+              temperature: Number(char.temperature ?? 0.7)
+            }
+          })
+        });
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+
+          for (const line of lines) {
+            if (!line.trim()) continue;
+            try {
+              const json = JSON.parse(line);
+              if (json.message && json.message.content) {
+                assistantMsg.content += json.message.content;
+                renderMessages();
+              }
+            } catch (e) {
+              // Ignore partial JSON chunk
+            }
+          }
+        }
+      } catch (err) {
+        assistantMsg.content = `**ローカルLLMへの接続に失敗しました**\n\n接続先: \`${url}\`\n使用モデル: \`${char.model}\`\nエラー詳細: ${err.message}\n\n・PC側でOllamaが起動しているか、CORS設定（\`OLLAMA_ORIGINS="*"\`）が有効になっているか確認してください。\n・画面右上のステータスから「デモ応答モード」に切り替えると、API未接続でもUIの動作を試せます。`;
+      }
+    }
+
+    async function simulateDemoStream(chat, char, assistantMsg) {
+      const userName = state.userProfile.name || 'あなた';
+      const lastUserMsg = resolveUserPlaceholders([...chat.messages].reverse().find(m => m.role === 'user')?.content || '');
+
+      let replyText = '';
+      if (char.id === 'char_archivist') {
+        replyText = `*手元の羽ペンをそっと置き、静かに視線を向ける*\n\n${userName}さん、お話しいただきありがとうございます。\n\n「${lastUserMsg.slice(0, 30)}${lastUserMsg.length > 30 ? '…' : ''}」というお話ですね。今割り当てられているベースモデルは \`${char.model}\`（Temperature: ${char.temperature}）になっています。\n\n*机の上のティーカップに視線を落としてから、穏やかに言葉を続ける*\n\n発言以外はこうしてアスタリスクで囲むことで、情景や仕草とセリフを分けて表現できますよ。`;
+      } else if (char.id === 'char_buddy') {
+        replyText = `*身を乗り出して目を輝かせる*\n\n${userName}、いいね！その話すごく面白そう。\n\n今はデモ応答モードで \`${char.model}\` の設定を使って返事してるよ。実際にPCのローカルLLMと繋ぐときは、右上の「デモ応答モード」からエンドポイントURLを設定すればそのまま会話できるからね！`;
+      } else {
+        replyText = `*画面のステータスを確認して軽く頷く*\n\n${userName}さんの入力を受け取りました。\n\n現在の適用設定:\n- **キャラクター**: ${char.name}\n- **割り当てモデル**: \`${char.model}\`\n- **Temperature**: ${char.temperature}\n\nローカルLLM接続モードに切り替えると、実際のモデルからの応答がここにストリーミング表示されます。`;
+      }
+
+      for (let i = 0; i < replyText.length; i++) {
+        assistantMsg.content += replyText[i];
+        if (i % 2 === 0 || i === replyText.length - 1) {
+          renderMessages();
+        }
+        await new Promise(r => setTimeout(r, 18));
+      }
+    }
+
+    // ==========================================
+    // Settings Modal Logic
+    // ==========================================
+    function openSettingsModal(tabName = 'character') {
+      toggleSidebar(false);
+      const modal = document.getElementById('settings-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      switchModalTab(tabName);
+    }
+
+    function closeSettingsModal() {
+      const modal = document.getElementById('settings-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      resetConfirmPending = false;
+      const resetBtn = document.getElementById('reset-confirm-btn');
+      if (resetBtn) resetBtn.textContent = 'データを初期化する';
+    }
+
+    function switchModalTab(tabName) {
+      const tabs = ['character', 'user', 'narration', 'connection', 'backup'];
+      tabs.forEach(t => {
+        const btn = document.getElementById(`tab-btn-${t}`);
+        const panel = document.getElementById(`tab-panel-${t}`);
+        if (t === tabName) {
+          btn.className = 'rounded-lg bg-accent-mauveSoft border border-accent-mauveBorder px-3 py-1.5 text-xs font-semibold text-white transition shrink-0';
+          panel.classList.remove('hidden');
+          panel.classList.add('flex');
+        } else {
+          btn.className = 'rounded-lg px-3 py-1.5 text-xs font-medium text-[#bdb9b5] hover:bg-surface-hover hover:text-[#edeae7] transition shrink-0';
+          panel.classList.add('hidden');
+          panel.classList.remove('flex');
+        }
+      });
+
+      if (tabName === 'character') populateCharacterTab();
+      if (tabName === 'user') populateUserTab();
+      if (tabName === 'narration') populateNarrationTab();
+      if (tabName === 'connection') populateConnectionTab();
+    }
+
+    // --- Character Tab ---
+    function populateCharacterTab() {
+      const select = document.getElementById('modal-char-select');
+      select.innerHTML = state.characters.map(c => `
+        <option value="${c.id}">${escapeHtml(c.name)}</option>
+      `).join('');
+
+      const datalist = document.getElementById('available-models-datalist');
+      datalist.innerHTML = (state.connection.fetchedModels || []).map(m => `<option value="${escapeHtml(m)}">`).join('');
+
+      const targetId = editingModalCharId && state.characters.some(c => c.id === editingModalCharId)
+        ? editingModalCharId
+        : state.activeCharacterId;
+
+      select.value = targetId;
+      loadCharacterIntoForm(targetId);
+    }
+
+    function loadCharacterIntoForm(charId) {
+      editingModalCharId = charId;
+      const char = state.characters.find(c => c.id === charId);
+      if (!char) return;
+
+      editingAvatarDataUrl = char.avatarImage || '';
+      document.getElementById('char-name-input').value = char.name;
+      document.getElementById('char-initial-input').value = char.initial || '';
+      document.getElementById('char-model-input').value = char.model || '';
+      document.getElementById('char-temp-input').value = char.temperature ?? 0.7;
+      document.getElementById('char-temp-value').textContent = char.temperature ?? 0.7;
+      document.getElementById('char-prompt-input').value = char.systemPrompt || '';
+      document.getElementById('char-greeting-input').value = char.greeting || '';
+      document.getElementById('char-avatar-file').value = '';
+
+      updateAvatarPreview();
+
+      const delBtn = document.getElementById('delete-char-btn');
+      delBtn.disabled = state.characters.length <= 1;
+      delBtn.classList.toggle('opacity-40', state.characters.length <= 1);
+    }
+
+    function updateAvatarPreview() {
+      const previewEl = document.getElementById('char-avatar-preview');
+      const clearBtn = document.getElementById('char-avatar-clear-btn');
+      const initial = document.getElementById('char-initial-input').value.trim() ||
+        document.getElementById('char-name-input').value.trim().slice(0, 1) || '？';
+
+      previewEl.style.backgroundColor = PLUM_MAUVE_COLOR;
+      if (editingAvatarDataUrl) {
+        previewEl.innerHTML = `<img src="${editingAvatarDataUrl}" alt="preview" class="h-full w-full object-cover" />`;
+        clearBtn.classList.remove('hidden');
+      } else {
+        previewEl.textContent = initial;
+        clearBtn.classList.add('hidden');
+      }
+    }
+
+    function resizeImageToDataUrl(file, callback) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const size = 256;
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+
+          const minSide = Math.min(img.width, img.height);
+          const sx = (img.width - minSide) / 2;
+          const sy = (img.height - minSide) / 2;
+
+          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+          callback(canvas.toDataURL('image/webp', 0.85));
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function handleAvatarFileSelect(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      resizeImageToDataUrl(file, (dataUrl) => {
+        editingAvatarDataUrl = dataUrl;
+        updateAvatarPreview();
+      });
+    }
+
+    function clearAvatarImage() {
+      editingAvatarDataUrl = '';
+      document.getElementById('char-avatar-file').value = '';
+      updateAvatarPreview();
+    }
+
+    function createNewCharacterPreset() {
+      const newChar = {
+        id: 'char_' + Date.now(),
+        name: '新しいキャラクター',
+        initial: '新',
+        color: PLUM_MAUVE_COLOR,
+        avatarImage: '',
+        model: state.connection.fetchedModels?.[0] || 'gemma2:9b',
+        temperature: 0.7,
+        systemPrompt: 'あなたは親しみやすい対話相手です。丁寧かつ自然な日本語で応答してください。',
+        greeting: 'こんにちは。何かお話ししたいことはありますか？'
+      };
+      state.characters.push(newChar);
+      editingModalCharId = newChar.id;
+      saveState();
+      populateCharacterTab();
+      showToast('新しいキャラクター枠を作成しました');
+    }
+
+    function deleteCurrentCharacterPreset() {
+      if (state.characters.length <= 1) return;
+      state.characters = state.characters.filter(c => c.id !== editingModalCharId);
+      if (state.activeCharacterId === editingModalCharId) {
+        state.activeCharacterId = state.characters[0].id;
+      }
+      editingModalCharId = state.activeCharacterId;
+      saveState();
+      populateCharacterTab();
+      renderAll();
+      showToast('キャラクターを削除しました');
+    }
+
+    function saveCharacterForm() {
+      const char = state.characters.find(c => c.id === editingModalCharId);
+      if (!char) return;
+
+      char.name = document.getElementById('char-name-input').value.trim() || '名称未設定キャラ';
+      char.initial = document.getElementById('char-initial-input').value.trim() || char.name.slice(0, 1);
+      char.color = PLUM_MAUVE_COLOR;
+      char.avatarImage = editingAvatarDataUrl || '';
+      char.model = document.getElementById('char-model-input').value.trim() || 'gemma2:9b';
+      char.temperature = parseFloat(document.getElementById('char-temp-input').value) || 0.7;
+      char.systemPrompt = document.getElementById('char-prompt-input').value;
+      char.greeting = document.getElementById('char-greeting-input').value;
+
+      state.activeCharacterId = char.id;
+      const chat = getActiveChat();
+      if (chat) {
+        chat.characterId = char.id;
+      }
+
+      saveState();
+      renderAll();
+      closeSettingsModal();
+      showToast(`${char.name} の設定を保存しました`);
+    }
+
+    // --- User Profile Tab ("私の設定") ---
+    function populateUserTab() {
+      editingUserAvatarDataUrl = state.userProfile.avatarImage || '';
+      document.getElementById('user-name-input').value = state.userProfile.name || '';
+      document.getElementById('user-pronoun-input').value = state.userProfile.pronoun || '';
+      document.getElementById('user-persona-input').value = state.userProfile.persona || '';
+      document.getElementById('user-avatar-file').value = '';
+      updateUserAvatarPreview();
+    }
+
+    function updateUserAvatarPreview() {
+      const previewEl = document.getElementById('user-avatar-preview');
+      const clearBtn = document.getElementById('user-avatar-clear-btn');
+      const userInitial = (document.getElementById('user-name-input').value.trim() || state.userProfile.name || '私').slice(0, 1);
+
+      if (editingUserAvatarDataUrl) {
+        previewEl.innerHTML = `<img src="${editingUserAvatarDataUrl}" alt="user preview" class="h-full w-full object-cover" />`;
+        clearBtn.classList.remove('hidden');
+      } else {
+        previewEl.textContent = userInitial;
+        clearBtn.classList.add('hidden');
+      }
+    }
+
+    function handleUserAvatarFileSelect(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      resizeImageToDataUrl(file, (dataUrl) => {
+        editingUserAvatarDataUrl = dataUrl;
+        updateUserAvatarPreview();
+      });
+    }
+
+    function clearUserAvatarImage() {
+      editingUserAvatarDataUrl = '';
+      document.getElementById('user-avatar-file').value = '';
+      updateUserAvatarPreview();
+    }
+
+    function saveUserForm() {
+      state.userProfile.name = document.getElementById('user-name-input').value.trim() || 'ミキ';
+      state.userProfile.pronoun = document.getElementById('user-pronoun-input').value.trim() || '私';
+      state.userProfile.persona = document.getElementById('user-persona-input').value;
+      state.userProfile.avatarImage = editingUserAvatarDataUrl || '';
+      saveState();
+      renderAll();
+      closeSettingsModal();
+      showToast('私の設定を保存しました');
+    }
+
+    // --- Narration & Background Settings Tab ---
+    const NARRATION_PRESETS = {
+      third: '・ナレーションは三人称視点（客観的な地の文）で記述してください。\n・キャラクターの仕草、表情の変化、周囲の情景を小説のように丁寧に描写してください。\n・{{user}}のセリフや行動を勝手に先回りして描写しないでください。',
+      first: '・ナレーションはキャラクター自身の一人称視点で記述してください。\n・キャラクターの視界に映る光景や、内面の感情・思考の流れを自然に含めてください。',
+      concise: '・ナレーションは簡潔なト書き（1〜2文程度の仕草や表情の描写）に留め、会話のテンポを重視してください。'
+    };
+
+    function populateNarrationTab() {
+      editingBgDataUrl = state.narrationSettings?.bgImage || '';
+      document.getElementById('narration-rules-input').value = state.narrationSettings?.rules || '';
+      document.getElementById('chat-bg-dim-input').value = state.narrationSettings?.bgDim ?? 75;
+      document.getElementById('chat-bg-file').value = '';
+      updateBgPreview();
+    }
+
+    function updateBgPreview() {
+      const previewEl = document.getElementById('chat-bg-preview');
+      const clearBtn = document.getElementById('chat-bg-clear-btn');
+      const dimVal = document.getElementById('chat-bg-dim-input').value;
+      document.getElementById('chat-bg-dim-value').textContent = `${dimVal}%`;
+
+      if (editingBgDataUrl) {
+        previewEl.style.backgroundImage = `linear-gradient(rgba(27, 27, 29, ${dimVal / 100}), rgba(27, 27, 29, ${dimVal / 100})), url("${editingBgDataUrl}")`;
+        previewEl.textContent = '';
+        clearBtn.classList.remove('hidden');
+      } else {
+        previewEl.style.backgroundImage = '';
+        previewEl.textContent = '未設定';
+        clearBtn.classList.add('hidden');
+      }
+    }
+
+    function resizeBgImageToDataUrl(file, callback) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 1600;
+          let targetW = img.width;
+          let targetH = img.height;
+          if (targetW > maxDim || targetH > maxDim) {
+            if (targetW >= targetH) {
+              targetH = Math.round((targetH * maxDim) / targetW);
+              targetW = maxDim;
+            } else {
+              targetW = Math.round((targetW * maxDim) / targetH);
+              targetH = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = targetW;
+          canvas.height = targetH;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, targetW, targetH);
+          callback(canvas.toDataURL('image/webp', 0.82));
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function handleBgFileSelect(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      resizeBgImageToDataUrl(file, (dataUrl) => {
+        editingBgDataUrl = dataUrl;
+        updateBgPreview();
+      });
+    }
+
+    function clearBgImage() {
+      editingBgDataUrl = '';
+      document.getElementById('chat-bg-file').value = '';
+      updateBgPreview();
+    }
+
+    function applyNarrationPreset(presetKey) {
+      if (!NARRATION_PRESETS[presetKey]) return;
+      document.getElementById('narration-rules-input').value = NARRATION_PRESETS[presetKey];
+      showToast('テンプレートを反映しました（保存ボタンで確定）');
+    }
+
+    function saveNarrationSettings() {
+      state.narrationSettings.rules = document.getElementById('narration-rules-input').value;
+      state.narrationSettings.bgImage = editingBgDataUrl || '';
+      state.narrationSettings.bgDim = Number(document.getElementById('chat-bg-dim-input').value) || 75;
+      saveState();
+      applyChatBackground();
+      closeSettingsModal();
+      showToast('ナレーション・背景設定を保存しました');
+    }
+
+    // --- Connection Tab ---
+    function populateConnectionTab() {
+      const radios = document.querySelectorAll('input[name="conn-mode"]');
+      radios.forEach(r => { r.checked = r.value === state.connection.mode; });
+      document.getElementById('conn-url-input').value = state.connection.endpoint || 'http://localhost:11434';
+      renderFetchedModelsList();
+    }
+
+    async function fetchOllamaModels() {
+      const urlInput = document.getElementById('conn-url-input').value.trim().replace(/\/+$/, '');
+      const statusEl = document.getElementById('fetch-models-status');
+      statusEl.textContent = 'モデル一覧を取得中...';
+      statusEl.className = 'text-[11px] text-amber-300';
+
+      try {
+        const res = await fetch(`${urlInput}/api/tags`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const models = (data.models || []).map(m => m.name);
+        if (models.length === 0) {
+          statusEl.textContent = '接続できましたが、インストール済みモデルが見つかりませんでした。';
+          statusEl.className = 'text-[11px] text-zinc-400';
+          return;
+        }
+        state.connection.fetchedModels = models;
+        saveState();
+        renderFetchedModelsList();
+        statusEl.textContent = `${models.length}件のモデルを取得しました。`;
+        statusEl.className = 'text-[11px] text-emerald-400';
+      } catch (err) {
+        statusEl.textContent = `取得失敗 (${err.message})。Ollamaの起動状態やCORS設定を確認してください。`;
+        statusEl.className = 'text-[11px] text-red-400';
+      }
+    }
+
+    function renderFetchedModelsList() {
+      const box = document.getElementById('fetched-models-box');
+      const list = document.getElementById('fetched-models-list');
+      const models = state.connection.fetchedModels || [];
+      if (models.length === 0) {
+        box.classList.add('hidden');
+        return;
+      }
+      box.classList.remove('hidden');
+      box.classList.add('flex');
+      list.innerHTML = models.map(m => `
+        <button type="button" onclick="assignModelToActiveChar('${escapeHtml(m)}')" class="rounded-lg border border-border-strong bg-surface-card px-2.5 py-1 font-mono text-[11px] text-[#edeae7] hover:border-accent-mauve hover:text-white transition">
+          ${escapeHtml(m)}
+        </button>
+      `).join('');
+    }
+
+    function assignModelToActiveChar(modelName) {
+      const char = getActiveCharacter();
+      char.model = modelName;
+      saveState();
+      renderAll();
+      showToast(`${char.name} に ${modelName} を割り当てました`);
+    }
+
+    function saveConnectionSettings() {
+      const selectedMode = document.querySelector('input[name="conn-mode"]:checked')?.value || 'demo';
+      const endpoint = document.getElementById('conn-url-input').value.trim() || 'http://localhost:11434';
+      state.connection.mode = selectedMode;
+      state.connection.endpoint = endpoint;
+      saveState();
+      renderAll();
+      closeSettingsModal();
+      showToast('接続設定を保存しました');
+    }
+
+    // --- Backup / Export / Import ---
+    function exportAllData() {
+      const exportPayload = {
+        app: 'Persona Studio',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        ...state
+      };
+      const blob = new Blob([JSON.stringify(exportPayload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const now = new Date();
+      const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+      a.href = url;
+      a.download = `persona-studio-${stamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('JSONファイルとして保存しました');
+    }
+
+    function importAllData(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const imported = JSON.parse(e.target.result);
+          if (!imported || typeof imported !== 'object' || !Array.isArray(imported.characters)) {
+            throw new Error('Invalid format');
+          }
+          state = normalizeState(imported);
+          if (state.chats.length === 0) {
+            createNewChat(false);
+          }
+          saveState();
+          renderAll();
+          closeSettingsModal();
+          toggleSidebar(false);
+          showToast('JSONファイルを読み込みました');
+        } catch (err) {
+          showToast('JSONファイルの形式が正しくありません');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    function requestResetConfirm() {
+      const btn = document.getElementById('reset-confirm-btn');
+      if (!resetConfirmPending) {
+        resetConfirmPending = true;
+        btn.textContent = '本当に初期化しますか？（もう一度クリックで実行）';
+        return;
+      }
+      localStorage.removeItem(STORAGE_KEY);
+      state = structuredClone(DEFAULT_STATE);
+      createNewChat(false);
+      saveState();
+      renderAll();
+      closeSettingsModal();
+      showToast('初期状態にリセットしました');
+    }
+
+    // ==========================================
+    // Responsive Sidebar & Utilities
+    // ==========================================
+    function toggleSidebar(open) {
+      const sidebar = document.getElementById('sidebar');
+      const backdrop = document.getElementById('sidebar-backdrop');
+      if (open) {
+        sidebar.classList.remove('-translate-x-full');
+        backdrop.classList.remove('hidden');
+      } else {
+        sidebar.classList.add('-translate-x-full');
+        backdrop.classList.add('hidden');
+      }
+    }
+
+    let toastTimer = null;
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      toast.textContent = message;
+      toast.classList.remove('opacity-0', 'translate-y-4');
+      toast.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-4');
+        toast.classList.remove('opacity-100', 'translate-y-0');
+      }, 2400);
+    }
+
+    function escapeHtml(str) {
+      if (typeof str !== 'string') return '';
+      return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function splitNarrationAndDialogue(rawText) {
+      const text = rawText || '';
+      const segments = [];
+      // Match *narration* segments (excluding **bold** markers)
+      const regex = /(?<!\*)\*([^*\n]+)\*(?!\*)/g;
+      let lastIndex = 0;
+      let match;
+
+      while ((match = regex.exec(text)) !== null) {
+        const before = text.slice(lastIndex, match.index).trim();
+        if (before) {
+          segments.push({ type: 'dialogue', text: before });
+        }
+        const narrationContent = match[1].trim();
+        if (narrationContent) {
+          segments.push({ type: 'narration', text: narrationContent });
+        }
+        lastIndex = regex.lastIndex;
+      }
+
+      const remaining = text.slice(lastIndex).trim();
+      if (remaining) {
+        segments.push({ type: 'dialogue', text: remaining });
+      }
+
+      if (segments.length === 0 && text.trim()) {
+        segments.push({ type: 'dialogue', text: text.trim() });
+      }
+      return segments;
+    }
+
+    function formatPlainOrMarkdown(text) {
+      let safe = escapeHtml(text || '');
+      // Code blocks ```...```
+      safe = safe.replace(/```([\s\S]*?)```/g, '<pre><code>$1</code></pre>');
+      // Inline code `...`
+      safe = safe.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+      // Bold **...**
+      safe = safe.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      // Paragraphs & line breaks
+      return safe
+        .split(/\n{2,}/)
+        .map(p => `<p>${p.replace(/\n/g, '<br>')}</p>`)
+        .join('');
+    }
+
+    window.onload = init;
+  </script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>
