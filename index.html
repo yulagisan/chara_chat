@@ -217,6 +217,14 @@
         </div>
       </button>
 
+      <button onclick="openSettingsModal('library')" class="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#dedad7] transition hover:bg-surface-hover hover:text-white">
+        <svg class="h-4 w-4 text-[#bdb9b5] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        <div class="flex flex-col">
+          <span>追加設定ライブラリ</span>
+          <span class="text-[10px] text-[#aba7a3]">世界観・ルールの部品（キャラごとに最大3つ）</span>
+        </div>
+      </button>
+
       <button onclick="openSettingsModal('connection')" class="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#dedad7] transition hover:bg-surface-hover hover:text-white">
         <svg class="h-4 w-4 text-[#bdb9b5] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"/><rect x="2" y="14" width="20" height="8" rx="2" ry="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
         <div class="flex flex-col">
@@ -341,6 +349,9 @@
           <button onclick="switchModalTab('narration')" id="tab-btn-narration" class="rounded-lg px-3 py-1.5 text-xs font-medium transition shrink-0">
             ナレーション・背景
           </button>
+          <button onclick="switchModalTab('library')" id="tab-btn-library" class="rounded-lg px-3 py-1.5 text-xs font-medium transition shrink-0">
+            追加設定
+          </button>
           <button onclick="switchModalTab('connection')" id="tab-btn-connection" class="rounded-lg px-3 py-1.5 text-xs font-medium transition shrink-0">
             接続・モデル設定
           </button>
@@ -429,6 +440,15 @@
           <div class="flex flex-col gap-1.5">
             <label class="text-xs font-medium text-[#dbd7d4]">システムプロンプト / Modelfile設定（性格・口調・世界観）</label>
             <textarea id="char-prompt-input" rows="5" class="rounded-xl border border-border-strong bg-surface-base p-3.5 text-xs leading-relaxed text-[#f1efed] focus:border-accent-mauve focus:outline-none" placeholder="キャラクターの性格、話し方のルール、世界観などを記述します..."></textarea>
+          </div>
+
+          <div class="flex flex-col gap-1.5">
+            <div class="flex items-center justify-between">
+              <label class="text-xs font-medium text-[#dbd7d4]">追加設定（このキャラに適用する部品）</label>
+              <span id="char-lore-count" class="font-mono text-[11px] text-accent-mauveText">0 / 3</span>
+            </div>
+            <div id="char-lore-list" class="flex max-h-44 flex-col gap-1 overflow-y-auto rounded-xl border border-border-subtle bg-surface-base p-2"></div>
+            <span class="text-[11px] text-[#aba7a3]">優先順位は「キャラ → ナレーション → 追加設定」です。部品の登録・編集は「追加設定」タブから。</span>
           </div>
 
           <div class="flex flex-col gap-1.5">
@@ -551,6 +571,46 @@
           <div class="flex justify-end pt-2">
             <button onclick="saveNarrationSettings()" class="rounded-xl bg-accent-mauve px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-accent-mauveHover">
               ナレーション・背景設定を保存
+            </button>
+          </div>
+        </div>
+
+        <!-- TAB: Lore / Extra Settings Library -->
+        <div id="tab-panel-library" class="hidden flex-col gap-5">
+          <div class="rounded-xl border border-border-subtle bg-surface-base p-3.5 text-xs leading-relaxed text-[#bdb9b5]">
+            世界観やルールの「部品」をここに登録しておくと、キャラクター設定でキャラごとに最大3つまで選んで適用できます。優先順位は「キャラクター設定 → ナレーション設定 → 追加設定」です。
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-4">
+            <div class="flex items-center gap-2">
+              <label class="text-xs font-medium text-[#b3afac]">登録済みの部品:</label>
+              <select id="lore-select" onchange="loadLoreIntoForm(this.value)" class="rounded-xl border border-border-strong bg-surface-base px-3 py-1.5 text-xs text-[#f1efed] focus:border-accent-mauve focus:outline-none">
+              </select>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="createNewLorePreset()" class="rounded-xl border border-border-strong bg-surface-elevated px-3 py-1.5 text-xs font-medium text-[#edeae7] hover:bg-surface-hover">
+                + 新規の部品を作成
+              </button>
+              <button onclick="deleteCurrentLorePreset()" id="delete-lore-btn" class="rounded-xl border border-rose-900/50 bg-rose-950/30 px-3 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-900/40">
+                削除
+              </button>
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-1.5">
+            <label class="text-xs font-medium text-[#dbd7d4]">部品の名前</label>
+            <input type="text" id="lore-name-input" class="rounded-xl border border-border-strong bg-surface-base px-3.5 py-2 text-sm text-white focus:border-accent-mauve focus:outline-none" placeholder="例: ファンタジー世界のギルドシステム" />
+          </div>
+
+          <div class="flex flex-col gap-1.5">
+            <label class="text-xs font-medium text-[#dbd7d4]">部品の内容（世界観・ルールなど）</label>
+            <textarea id="lore-content-input" rows="7" class="rounded-xl border border-border-strong bg-surface-base p-3.5 text-xs leading-relaxed text-[#f1efed] focus:border-accent-mauve focus:outline-none" placeholder="例: 冒険者ギルドは依頼の仲介と身分の保証を行う組織。依頼は難易度でランク分けされ…"></textarea>
+            <span class="text-[11px] text-[#aba7a3]">ここでも <code class="text-[#dbd7d4]">{{user}}</code> 表記が使えます。</span>
+          </div>
+
+          <div class="flex justify-end pt-2">
+            <button onclick="saveLoreForm()" class="rounded-xl bg-accent-mauve px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-accent-mauveHover">
+              この部品を保存
             </button>
           </div>
         </div>
@@ -703,6 +763,24 @@
       }
     ];
 
+    const DEFAULT_LORE = [
+      {
+        id: 'lore_fantasy_overview',
+        name: 'ファンタジー世界概要',
+        content: '魔法と剣が共存する世界。人々は王都を中心に暮らし、森や遺跡には古代の魔法の名残が眠っている。冒険者として依頼を受けて各地を旅するのは、一般的な生き方の一つである。'
+      },
+      {
+        id: 'lore_guild_system',
+        name: 'ファンタジー世界のギルドシステム',
+        content: '冒険者ギルドは、依頼の仲介と冒険者の身分の保証を行う組織。依頼は難易度によってランク分けされ、達成すると報酬と信用が得られる。ギルドへの登録には簡単な審査があり、受付担当は冒険者たちの顔なじみになりやすい。'
+      },
+      {
+        id: 'lore_creatures',
+        name: 'ファンタジー世界の生物たち',
+        content: '森にはスライムやゴブリンなどの小魔物が棲み、深い森や山岳地帯には大型の魔獣も現れる。人に懐く種もいれば、言葉を持つ亜人種もいる。月の光に反応して姿や性質を変える生物もいるとされる。'
+      }
+    ];
+
     const DEFAULT_STATE = {
       connection: {
         mode: 'demo', // 'demo' | 'ollama'
@@ -721,6 +799,7 @@
         bgDim: 75
       },
       characters: DEFAULT_CHARACTERS,
+      lorePresets: DEFAULT_LORE,
       activeCharacterId: 'char_archivist',
       chats: [],
       activeChatId: null
@@ -729,6 +808,7 @@
     let state = loadState();
     let isGenerating = false;
     let editingModalCharId = null;
+    let editingLoreId = null;
     let editingAvatarDataUrl = '';
     let editingUserAvatarDataUrl = '';
     let editingBgDataUrl = '';
@@ -746,8 +826,15 @@
         characters: Array.isArray(rawObj.characters) && rawObj.characters.length > 0
           ? rawObj.characters
           : base.characters,
+        lorePresets: Array.isArray(rawObj.lorePresets) ? rawObj.lorePresets : base.lorePresets,
         chats: Array.isArray(rawObj.chats) ? rawObj.chats : []
       };
+      merged.characters = merged.characters.map(c => ({
+        ...c,
+        loreIds: Array.isArray(c.loreIds)
+          ? c.loreIds.filter(id => merged.lorePresets.some(l => l.id === id)).slice(0, 3)
+          : []
+      }));
       if (!merged.characters.some(c => c.id === merged.activeCharacterId)) {
         merged.activeCharacterId = merged.characters[0].id;
       }
@@ -1202,12 +1289,24 @@
       const resolvedUserPersona = resolveUserPlaceholders(user.persona || '');
       const resolvedNarrationRules = resolveUserPlaceholders(state.narrationSettings?.rules || '');
 
-      let prompt = resolvedCharPrompt;
+      let prompt = '【優先順位】設定の内容が矛盾する場合は、1.キャラクター設定、2.ナレーション設定、3.追加設定 の順に優先してください。\n\n【キャラクター設定】\n';
+      prompt += resolvedCharPrompt;
       prompt += '\n\n【出力フォーマット・ナレーションのルール】\n';
       prompt += '- キャラクターのセリフ（発言）は通常の文章としてそのまま記述してください。\n';
       prompt += '- セリフ以外の行動描写、表情、情景、心理描写などのナレーション（ト書き）は、必ずアスタリスク1つで囲んで *このように* 記述してください。\n';
       if (resolvedNarrationRules.trim()) {
         prompt += resolvedNarrationRules.trim() + '\n';
+      }
+
+      const loreItems = (character.loreIds || [])
+        .map(id => (state.lorePresets || []).find(l => l.id === id))
+        .filter(Boolean)
+        .slice(0, 3);
+      if (loreItems.length > 0) {
+        prompt += '\n【追加設定】\n';
+        loreItems.forEach(l => {
+          prompt += `■ ${l.name}\n${resolveUserPlaceholders(l.content || '').trim()}\n\n`;
+        });
       }
 
       prompt += '\n【対話相手（ユーザー）の情報】\n';
@@ -1341,7 +1440,7 @@
     }
 
     function switchModalTab(tabName) {
-      const tabs = ['character', 'user', 'narration', 'connection', 'backup'];
+      const tabs = ['character', 'user', 'narration', 'library', 'connection', 'backup'];
       tabs.forEach(t => {
         const btn = document.getElementById(`tab-btn-${t}`);
         const panel = document.getElementById(`tab-panel-${t}`);
@@ -1359,6 +1458,7 @@
       if (tabName === 'character') populateCharacterTab();
       if (tabName === 'user') populateUserTab();
       if (tabName === 'narration') populateNarrationTab();
+      if (tabName === 'library') populateLibraryTab();
       if (tabName === 'connection') populateConnectionTab();
     }
 
@@ -1394,12 +1494,44 @@
       document.getElementById('char-prompt-input').value = char.systemPrompt || '';
       document.getElementById('char-greeting-input').value = char.greeting || '';
       document.getElementById('char-avatar-file').value = '';
+      renderLoreCheckboxes(char.loreIds || []);
 
       updateAvatarPreview();
 
       const delBtn = document.getElementById('delete-char-btn');
       delBtn.disabled = state.characters.length <= 1;
       delBtn.classList.toggle('opacity-40', state.characters.length <= 1);
+    }
+
+    function renderLoreCheckboxes(selectedIds) {
+      const listEl = document.getElementById('char-lore-list');
+      const countEl = document.getElementById('char-lore-count');
+      const presets = state.lorePresets || [];
+      if (presets.length === 0) {
+        listEl.innerHTML = '<div class="px-2 py-3 text-center text-[11px] text-[#aba7a3]">登録済みの部品がありません（「追加設定」タブで作成できます）</div>';
+      } else {
+        listEl.innerHTML = presets.map(l => `
+          <label class="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 transition hover:bg-surface-hover">
+            <input type="checkbox" class="lore-check accent-[#8c4d5e]" value="${l.id}" ${selectedIds.includes(l.id) ? 'checked' : ''} onchange="handleLoreCheckChange(this)" />
+            <span class="text-xs text-[#edeae7]">${escapeHtml(l.name)}</span>
+          </label>
+        `).join('');
+      }
+      countEl.textContent = `${selectedIds.length} / 3`;
+    }
+
+    function getCheckedLoreIds() {
+      return Array.from(document.querySelectorAll('.lore-check:checked')).map(el => el.value);
+    }
+
+    function handleLoreCheckChange(checkbox) {
+      const checked = getCheckedLoreIds();
+      if (checked.length > 3) {
+        checkbox.checked = false;
+        showToast('追加設定は最大3つまでです');
+        return;
+      }
+      document.getElementById('char-lore-count').textContent = `${checked.length} / 3`;
     }
 
     function updateAvatarPreview() {
@@ -1466,7 +1598,8 @@
         model: state.connection.fetchedModels?.[0] || 'gemma2:9b',
         temperature: 0.7,
         systemPrompt: 'あなたは親しみやすい対話相手です。丁寧かつ自然な日本語で応答してください。',
-        greeting: 'こんにちは。何かお話ししたいことはありますか？'
+        greeting: 'こんにちは。何かお話ししたいことはありますか？',
+        loreIds: []
       };
       state.characters.push(newChar);
       editingModalCharId = newChar.id;
@@ -1500,6 +1633,7 @@
       char.temperature = parseFloat(document.getElementById('char-temp-input').value) || 0.7;
       char.systemPrompt = document.getElementById('char-prompt-input').value;
       char.greeting = document.getElementById('char-greeting-input').value;
+      char.loreIds = getCheckedLoreIds().slice(0, 3);
 
       state.activeCharacterId = char.id;
       const chat = getActiveChat();
@@ -1511,6 +1645,77 @@
       renderAll();
       closeSettingsModal();
       showToast(`${char.name} の設定を保存しました`);
+    }
+
+    // --- Lore / Extra Settings Library Tab ---
+    function populateLibraryTab() {
+      const select = document.getElementById('lore-select');
+      const presets = state.lorePresets || [];
+      select.innerHTML = presets.map(l => `
+        <option value="${l.id}">${escapeHtml(l.name)}</option>
+      `).join('');
+
+      const targetId = editingLoreId && presets.some(l => l.id === editingLoreId)
+        ? editingLoreId
+        : (presets[0]?.id || null);
+
+      if (targetId) {
+        select.value = targetId;
+        loadLoreIntoForm(targetId);
+      } else {
+        editingLoreId = null;
+        document.getElementById('lore-name-input').value = '';
+        document.getElementById('lore-content-input').value = '';
+      }
+      document.getElementById('delete-lore-btn').disabled = presets.length === 0;
+    }
+
+    function loadLoreIntoForm(loreId) {
+      const lore = (state.lorePresets || []).find(l => l.id === loreId);
+      if (!lore) return;
+      editingLoreId = lore.id;
+      document.getElementById('lore-select').value = lore.id;
+      document.getElementById('lore-name-input').value = lore.name || '';
+      document.getElementById('lore-content-input').value = lore.content || '';
+    }
+
+    function createNewLorePreset() {
+      if (!Array.isArray(state.lorePresets)) state.lorePresets = [];
+      const newLore = {
+        id: 'lore_' + Date.now(),
+        name: '新しい部品',
+        content: ''
+      };
+      state.lorePresets.push(newLore);
+      editingLoreId = newLore.id;
+      saveState();
+      populateLibraryTab();
+      showToast('新しい部品の枠を作成しました');
+    }
+
+    function deleteCurrentLorePreset() {
+      if (!editingLoreId) return;
+      state.lorePresets = (state.lorePresets || []).filter(l => l.id !== editingLoreId);
+      state.characters.forEach(c => {
+        if (Array.isArray(c.loreIds)) c.loreIds = c.loreIds.filter(id => id !== editingLoreId);
+      });
+      editingLoreId = state.lorePresets[0]?.id || null;
+      saveState();
+      populateLibraryTab();
+      showToast('部品を削除しました');
+    }
+
+    function saveLoreForm() {
+      const lore = (state.lorePresets || []).find(l => l.id === editingLoreId);
+      if (!lore) {
+        showToast('先に部品を作成してください');
+        return;
+      }
+      lore.name = document.getElementById('lore-name-input').value.trim() || '名称未設定の部品';
+      lore.content = document.getElementById('lore-content-input').value;
+      saveState();
+      populateLibraryTab();
+      showToast(`${lore.name} を保存しました`);
     }
 
     // --- User Profile Tab ("私の設定") ---
