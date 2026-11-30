@@ -1,4 +1,4 @@
-const CACHE = 'persona-chat-v4';
+const CACHE = 'persona-chat-v5';
 const CORE = [
   './',
   './index.html',
@@ -27,10 +27,12 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
 
-  // Local LLM API calls (e.g. Ollama /api/tags, /api/chat) must go straight
-  // to the network: never intercept, never cache them.
+  // Anything cross-origin goes straight to the network: never intercept,
+  // never cache. This covers local LLM APIs (Ollama /api/*), CDN scripts,
+  // and the on-device WebLLM engine + model weights (which manage their
+  // own cache storage).
   const reqUrl = new URL(req.url);
-  if (reqUrl.origin !== self.location.origin && reqUrl.pathname.startsWith('/api/')) return;
+  if (reqUrl.origin !== self.location.origin) return;
 
   // Page navigation: network first so updates arrive, cache as offline fallback.
   if (req.mode === 'navigate') {
