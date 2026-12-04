@@ -444,11 +444,10 @@
 
           <div class="flex flex-col gap-1.5">
             <div class="flex items-center justify-between">
-              <label class="text-xs font-medium text-[#dbd7d4]">ロアブック（このキャラに適用するセット）</label>
-              <span id="char-lore-count" class="font-mono text-[11px] text-accent-mauveText">0 / 3</span>
+              <label class="text-xs font-medium text-[#dbd7d4]">ロアブック（このキャラで使う本）</label>
             </div>
             <div id="char-lore-list" class="flex max-h-44 flex-col gap-1 overflow-y-auto rounded-xl border border-border-subtle bg-surface-base p-2"></div>
-            <span class="text-[11px] text-[#aba7a3]">優先順位は「キャラ → ナレーション → ロアブック」です。本の登録・編集は「ロアブック」タブから。本ごとに「この本を使う」にチェックを入れると、そのキャラとの会話でキーワードが出た時にセットが発動します。キーワードなしのセットは「常時適用」として最大3つまで選べます。</span>
+            <span class="text-[11px] text-[#aba7a3]">優先順位は「キャラ → ナレーション → ロアブック」です。本の登録・編集は「ロアブック」タブから。使う本はここで本ごとに選びます。チェックした本の中では、キーワードのあるセットは会話にキーワードが出た時に発動し、キーワードのないセットは常に適用されます。</span>
           </div>
 
           <div class="flex flex-col gap-1.5">
@@ -578,7 +577,7 @@
         <!-- TAB: Lorebook -->
         <div id="tab-panel-library" class="hidden flex-col gap-5">
           <div class="rounded-xl border border-border-subtle bg-surface-base p-3.5 text-xs leading-relaxed text-[#bdb9b5]">
-            ロアブックに「本」を登録する場所です。登録するのは本の名前で、その中に「キーワード」と「内容」のセットをいくつでも追加できます。優先順位は「キャラクター設定 → ナレーション設定 → ロアブック」です。<br>キーワードのあるセットは、その本を「使う」にしたキャラクターとの会話で、直近の会話（最後の発言＋直前2〜3往復）にキーワードが出た時だけ、その内容が自動でAIに渡されます（使うかどうかは、キャラ設定のロアブック欄で本ごとに選びます）。同じ本の中では同時に発動せず、キーワードが最後に出たセットだけが発動します。キーワードが空のセットは、キャラクターで選んだ時だけ常時適用されます（最大3つ）。
+            ロアブックに「本」を登録する場所です。登録するのは本の名前で、その中に「キーワード」と「内容」のセットをいくつでも追加できます。優先順位は「キャラクター設定 → ナレーション設定 → ロアブック」です。<br>キーワードのあるセットは、その本を「使う」にしたキャラクターとの会話で、直近の会話（最後の発言＋直前2〜3往復）にキーワードが出た時だけ、その内容が自動でAIに渡されます（使うかどうかは、キャラ設定のロアブック欄で本ごとに選びます）。同じ本の中では同時に発動せず、キーワードが最後に出たセットだけが発動します。キーワードが空のセットは、その本を「使う」にしたキャラクターとの会話で常に適用されます。
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-4">
@@ -609,7 +608,7 @@
                 + セットを追加
               </button>
             </div>
-            <span class="text-[11px] text-[#aba7a3]">キーワードは「、」で区切って複数登録できます。キーワードを入れると、会話にその言葉が出た時だけこのセットが自動で適用されます。空欄のままなら、キャラで選んだ時だけ常時適用されます。内容では <code class="text-[#dbd7d4]">{{user}}</code> 表記も使えます。</span>
+            <span class="text-[11px] text-[#aba7a3]">キーワードは「、」で区切って複数登録できます。キーワードを入れると、会話にその言葉が出た時だけこのセットが自動で適用されます。空欄のままなら、その本を使うキャラクターとの会話で常に適用されます。内容では <code class="text-[#dbd7d4]">{{user}}</code> 表記も使えます。</span>
             <div id="lore-sets-container" class="flex flex-col gap-3"></div>
           </div>
 
@@ -1391,7 +1390,6 @@
         prompt += resolvedNarrationRules.trim() + '\n';
       }
 
-      const selectedIds = character.loreIds || [];
       const recentText = getRecentConversationText(chat);
       const alwaysOnItems = [];
       const triggeredItems = [];
@@ -1416,8 +1414,10 @@
               triggeredCandidates.push({ book: entry.book, set: entry.set, lastPos: lastPos, keywordLength: lastKeywordLength });
             }
           }
-        } else if (selectedIds.includes(entry.set.id)) {
-          alwaysOnItems.push(entry);
+        } else {
+          // Keyword-less sets are always on, but only inside a book this character uses.
+          const bookEnabled = Array.isArray(character.loreBookIds) && character.loreBookIds.includes(entry.book.id);
+          if (bookEnabled) alwaysOnItems.push(entry);
         }
       });
       // Within the same book, only one set fires: the one whose keyword appeared most recently.
@@ -1433,7 +1433,7 @@
         if (winnerIds.has(c.set.id)) triggeredItems.push(c);
       });
 
-      const loreItems = alwaysOnItems.slice(0, 3);
+      const loreItems = alwaysOnItems;
       if (loreItems.length > 0) {
         prompt += '\n\n';
         prompt += '【ロアブック（常時適用）】' + String.fromCharCode(10);
@@ -1637,7 +1637,7 @@
       document.getElementById('char-prompt-input').value = char.systemPrompt || '';
       document.getElementById('char-greeting-input').value = char.greeting || '';
       document.getElementById('char-avatar-file').value = '';
-      renderLoreCheckboxes(char.loreIds || [], char.loreBookIds || []);
+      renderLoreCheckboxes(char.loreBookIds || []);
 
       updateAvatarPreview();
 
@@ -1646,16 +1646,12 @@
       delBtn.classList.toggle('opacity-40', state.characters.length <= 1);
     }
 
-    function renderLoreCheckboxes(selectedIds, selectedBookIds) {
+    function renderLoreCheckboxes(selectedBookIds) {
       const listEl = document.getElementById('char-lore-list');
-      const countEl = document.getElementById('char-lore-count');
       const books = state.loreBooks || [];
       const enabledBookIds = Array.isArray(selectedBookIds) ? selectedBookIds : [];
-      // Only keyword-less sets are selectable as always-on; keyword sets fire when their book is enabled for this character.
-      const effectiveSelected = selectedIds.filter(id => {
-        const found = findLoreSet(id);
-        return found && getLoreKeywords(found.set).length === 0;
-      });
+      // Selection is per book only. Inside an enabled book, keyword sets fire on keyword
+      // and keyword-less sets are always on; sets are shown for reference, not picked individually.
       const totalSets = books.reduce((n, b) => n + (b.sets || []).length, 0);
       if (totalSets === 0) {
         listEl.innerHTML = '<div class="px-2 py-3 text-center text-[11px] text-[#aba7a3]">登録済みの本がありません（「ロアブック」タブで作成できます）</div>';
@@ -1672,11 +1668,10 @@
           }
           const preview = (set.content || '').trim().slice(0, 30) || '（内容が空のセット）';
           return `
-          <label class="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 pl-9 transition hover:bg-surface-hover">
-            <input type="checkbox" class="lore-check accent-[#8c4d5e]" value="${set.id}" ${effectiveSelected.includes(set.id) ? 'checked' : ''} onchange="handleLoreCheckChange(this)" />
+          <div class="flex items-center gap-2.5 rounded-lg px-2 py-1.5 pl-9">
             <span class="text-xs text-[#edeae7]">${escapeHtml(preview)}</span>
-            <span class="rounded-md border border-border-subtle bg-surface-base px-1.5 py-0.5 text-[10px] text-[#bdb9b5]">常時適用</span>
-          </label>
+            <span class="rounded-md border border-border-subtle bg-surface-base px-1.5 py-0.5 text-[10px] text-[#bdb9b5]">使う時は常時適用</span>
+          </div>
         `;
         };
         listEl.innerHTML = books.map(book => {
@@ -1690,25 +1685,10 @@
           return heading + book.sets.map(renderSet).join('');
         }).join('');
       }
-      countEl.textContent = `${effectiveSelected.length} / 3`;
-    }
-
-    function getCheckedLoreIds() {
-      return Array.from(document.querySelectorAll('.lore-check:checked')).map(el => el.value);
     }
 
     function getCheckedLoreBookIds() {
       return Array.from(document.querySelectorAll('.lore-book-check:checked')).map(el => el.value);
-    }
-
-    function handleLoreCheckChange(checkbox) {
-      const checked = getCheckedLoreIds();
-      if (checked.length > 3) {
-        checkbox.checked = false;
-        showToast('常時適用は最大3つまでです');
-        return;
-      }
-      document.getElementById('char-lore-count').textContent = `${checked.length} / 3`;
     }
 
     function updateAvatarPreview() {
@@ -1811,7 +1791,7 @@
       char.temperature = parseFloat(document.getElementById('char-temp-input').value) || 0.7;
       char.systemPrompt = document.getElementById('char-prompt-input').value;
       char.greeting = document.getElementById('char-greeting-input').value;
-      char.loreIds = getCheckedLoreIds().slice(0, 3);
+      char.loreIds = [];
       char.loreBookIds = getCheckedLoreBookIds();
 
       state.activeCharacterId = char.id;
