@@ -448,7 +448,7 @@
               <span id="char-lore-count" class="font-mono text-[11px] text-accent-mauveText">0 / 3</span>
             </div>
             <div id="char-lore-list" class="flex max-h-44 flex-col gap-1 overflow-y-auto rounded-xl border border-border-subtle bg-surface-base p-2"></div>
-            <span class="text-[11px] text-[#aba7a3]">優先順位は「キャラ → ナレーション → 追加設定」です。部品の登録・編集は「追加設定」タブから。</span>
+            <span class="text-[11px] text-[#aba7a3]">優先順位は「キャラ → ナレーション → 追加設定」です。部品の登録・編集は「追加設定」タブから。キーワード付きの部品はロアブックとして自動で呼び出されるため、ここには選択肢として出ません。</span>
           </div>
 
           <div class="flex flex-col gap-1.5">
@@ -578,7 +578,7 @@
         <!-- TAB: Lore / Extra Settings Library -->
         <div id="tab-panel-library" class="hidden flex-col gap-5">
           <div class="rounded-xl border border-border-subtle bg-surface-base p-3.5 text-xs leading-relaxed text-[#bdb9b5]">
-            世界観やルールの「部品」をここに登録しておくと、キャラクター設定でキャラごとに最大3つまで選んで適用できます。優先順位は「キャラクター設定 → ナレーション設定 → 追加設定」です。
+            世界観やルールの「部品」をここに登録しておくと、キャラクター設定でキャラごとに最大3つまで選んで適用できます。優先順位は「キャラクター設定 → ナレーション設定 → 追加設定」です。<br>キーワードを登録した部品は「ロアブック」として働きます：直近の会話（最後の発言＋直前2〜3往復）にキーワードが出た時だけ、その内容が自動でAIに渡されます。キーワードが空の部品は今まで通り、キャラクターで選んだ時だけ常時適用されます。
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-4">
@@ -600,6 +600,12 @@
           <div class="flex flex-col gap-1.5">
             <label class="text-xs font-medium text-[#dbd7d4]">部品の名前</label>
             <input type="text" id="lore-name-input" class="rounded-xl border border-border-strong bg-surface-base px-3.5 py-2 text-sm text-white focus:border-accent-mauve focus:outline-none" placeholder="例: ファンタジー世界のギルドシステム" />
+          </div>
+
+          <div class="flex flex-col gap-1.5">
+            <label class="text-xs font-medium text-[#dbd7d4]">キーワード（ロアブック用）</label>
+            <input type="text" id="lore-keywords-input" class="rounded-xl border border-border-strong bg-surface-base px-3.5 py-2 text-sm text-white focus:border-accent-mauve focus:outline-none" placeholder="例: ギルド、依頼、冒険者" />
+            <span class="text-[11px] text-[#aba7a3]">「、」で区切って複数登録できます。キーワードを入れるとロアブックになり、キャラ側で選ばなくても、会話にキーワードが出た時だけ自動で適用されます（最大3つの制限の対象外）。空欄のままなら今まで通り、キャラで選んだ時だけ常時適用されます。</span>
           </div>
 
           <div class="flex flex-col gap-1.5">
@@ -767,16 +773,19 @@
       {
         id: 'lore_fantasy_overview',
         name: 'ファンタジー世界概要',
+        keywords: [],
         content: '魔法と剣が共存する世界。人々は王都を中心に暮らし、森や遺跡には古代の魔法の名残が眠っている。冒険者として依頼を受けて各地を旅するのは、一般的な生き方の一つである。'
       },
       {
         id: 'lore_guild_system',
         name: 'ファンタジー世界のギルドシステム',
+        keywords: [],
         content: '冒険者ギルドは、依頼の仲介と冒険者の身分の保証を行う組織。依頼は難易度によってランク分けされ、達成すると報酬と信用が得られる。ギルドへの登録には簡単な審査があり、受付担当は冒険者たちの顔なじみになりやすい。'
       },
       {
         id: 'lore_creatures',
         name: 'ファンタジー世界の生物たち',
+        keywords: [],
         content: '森にはスライムやゴブリンなどの小魔物が棲み、深い森や山岳地帯には大型の魔獣も現れる。人に懐く種もいれば、言葉を持つ亜人種もいる。月の光に反応して姿や性質を変える生物もいるとされる。'
       }
     ];
@@ -829,6 +838,10 @@
         lorePresets: Array.isArray(rawObj.lorePresets) ? rawObj.lorePresets : base.lorePresets,
         chats: Array.isArray(rawObj.chats) ? rawObj.chats : []
       };
+      merged.lorePresets = merged.lorePresets.map(l => ({
+        ...l,
+        keywords: parseKeywords(l.keywords)
+      }));
       merged.characters = merged.characters.map(c => ({
         ...c,
         loreIds: Array.isArray(c.loreIds)
@@ -1283,33 +1296,79 @@
       await generateAssistantReply(chat);
     }
 
-    function buildCombinedSystemPrompt(character) {
+    function parseKeywords(raw) {
+      if (Array.isArray(raw)) {
+        return raw.map(s => String(s).trim()).filter(Boolean);
+      }
+      if (typeof raw === 'string') {
+        return raw.split(/[、,，]/).map(s => s.trim()).filter(Boolean);
+      }
+      return [];
+    }
+
+    function getLoreKeywords(lore) {
+      return parseKeywords(lore?.keywords);
+    }
+
+    function getRecentConversationText(chat) {
+      if (!chat || !Array.isArray(chat.messages)) return '';
+      const messages = chat.messages.filter(m => !m.isStreaming && typeof m.content === 'string');
+      // Lorebook scan range: the latest message plus the previous 2-3 round trips (= last 7 messages).
+      return messages.slice(-7).map(m => resolveUserPlaceholders(m.content)).join('\n');
+    }
+
+    function buildCombinedSystemPrompt(character, chat) {
       const user = state.userProfile;
       const resolvedCharPrompt = resolveUserPlaceholders(character.systemPrompt || '');
       const resolvedUserPersona = resolveUserPlaceholders(user.persona || '');
       const resolvedNarrationRules = resolveUserPlaceholders(state.narrationSettings?.rules || '');
 
-      let prompt = '【優先順位】設定の内容が矛盾する場合は、1.キャラクター設定、2.ナレーション設定、3.追加設定 の順に優先してください。\n\n【キャラクター設定】\n';
+      let prompt = '【優先順位】設定の内容が矛盾する場合は、1.キャラクター設定、2.ナレーション設定、3.追加設定 の順に優先してください。\n\n\n';
+      prompt = prompt.slice(0, -1) + '【キャラクター設定】' + String.fromCharCode(10);
       prompt += resolvedCharPrompt;
-      prompt += '\n\n【出力フォーマット・ナレーションのルール】\n';
+      prompt += '\n\n\n';
+      prompt += '【出力フォーマット・ナレーションのルール】' + String.fromCharCode(10);
       prompt += '- キャラクターのセリフ（発言）は通常の文章としてそのまま記述してください。\n';
       prompt += '- セリフ以外の行動描写、表情、情景、心理描写などのナレーション（ト書き）は、必ずアスタリスク1つで囲んで *このように* 記述してください。\n';
       if (resolvedNarrationRules.trim()) {
         prompt += resolvedNarrationRules.trim() + '\n';
       }
 
-      const loreItems = (character.loreIds || [])
-        .map(id => (state.lorePresets || []).find(l => l.id === id))
-        .filter(Boolean)
-        .slice(0, 3);
+      const selectedIds = character.loreIds || [];
+      const recentText = getRecentConversationText(chat);
+      const alwaysOnItems = [];
+      const triggeredItems = [];
+      (state.lorePresets || []).forEach(l => {
+        const keywords = getLoreKeywords(l);
+        if (keywords.length > 0) {
+          if (recentText && keywords.some(k => recentText.includes(k))) {
+            triggeredItems.push(l);
+          }
+        } else if (selectedIds.includes(l.id)) {
+          alwaysOnItems.push(l);
+        }
+      });
+
+      const loreItems = alwaysOnItems.slice(0, 3);
       if (loreItems.length > 0) {
-        prompt += '\n【追加設定】\n';
+        prompt += '\n\n';
+        prompt += '【追加設定】' + String.fromCharCode(10);
         loreItems.forEach(l => {
           prompt += `■ ${l.name}\n${resolveUserPlaceholders(l.content || '').trim()}\n\n`;
         });
       }
 
-      prompt += '\n【対話相手（ユーザー）の情報】\n';
+      if (triggeredItems.length > 0) {
+        prompt += '\n\n';
+        prompt += '【追加設定（キーワード一致で呼び出されたロアブック）】' + String.fromCharCode(10);
+        prompt += '以下の情報は、直近の会話にキーワードが含まれていたため追加されたものです。この場面に関連する範囲で自然に反映してください。\n';
+        triggeredItems.forEach(l => {
+          prompt += `■ ${l.name}\n${resolveUserPlaceholders(l.content || '').trim()}\n\n`;
+        });
+      }
+
+      prompt += '\n\n';
+      prompt += '【対話相手（ユーザー）の情報】' + String.fromCharCode(10);
       if (user.name) prompt += `- 呼び名: ${user.name}\n`;
       if (user.pronoun) prompt += `- 一人称: ${user.pronoun}\n`;
       if (resolvedUserPersona) prompt += `- 設定・背景: ${resolvedUserPersona}\n`;
@@ -1344,7 +1403,7 @@
       const url = `${endpoint}/api/chat`;
 
       const apiMessages = [
-        { role: 'system', content: buildCombinedSystemPrompt(char) },
+        { role: 'system', content: buildCombinedSystemPrompt(char, chat) },
         ...chat.messages
           .filter(m => !m.isStreaming)
           .map(m => ({ role: m.role, content: resolveUserPlaceholders(m.content) }))
@@ -1507,17 +1566,33 @@
       const listEl = document.getElementById('char-lore-list');
       const countEl = document.getElementById('char-lore-count');
       const presets = state.lorePresets || [];
+      // Only keyword-less items are selectable here; keyword items are lorebook entries and fire automatically.
+      const effectiveSelected = selectedIds.filter(id => {
+        const lore = presets.find(l => l.id === id);
+        return lore && getLoreKeywords(lore).length === 0;
+      });
       if (presets.length === 0) {
         listEl.innerHTML = '<div class="px-2 py-3 text-center text-[11px] text-[#aba7a3]">登録済みの部品がありません（「追加設定」タブで作成できます）</div>';
       } else {
-        listEl.innerHTML = presets.map(l => `
+        listEl.innerHTML = presets.map(l => {
+          const keywords = getLoreKeywords(l);
+          if (keywords.length > 0) {
+            return `
+          <div class="flex items-center gap-2.5 rounded-lg px-2 py-1.5">
+            <span class="text-xs text-[#edeae7]">${escapeHtml(l.name)}</span>
+            <span class="rounded-md border border-border-subtle bg-surface-base px-1.5 py-0.5 text-[10px] text-[#bdb9b5]">ロアブック（自動）: ${escapeHtml(keywords.join('、'))}</span>
+          </div>
+        `;
+          }
+          return `
           <label class="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 transition hover:bg-surface-hover">
-            <input type="checkbox" class="lore-check accent-[#8c4d5e]" value="${l.id}" ${selectedIds.includes(l.id) ? 'checked' : ''} onchange="handleLoreCheckChange(this)" />
+            <input type="checkbox" class="lore-check accent-[#8c4d5e]" value="${l.id}" ${effectiveSelected.includes(l.id) ? 'checked' : ''} onchange="handleLoreCheckChange(this)" />
             <span class="text-xs text-[#edeae7]">${escapeHtml(l.name)}</span>
           </label>
-        `).join('');
+        `;
+        }).join('');
       }
-      countEl.textContent = `${selectedIds.length} / 3`;
+      countEl.textContent = `${effectiveSelected.length} / 3`;
     }
 
     function getCheckedLoreIds() {
@@ -1665,6 +1740,7 @@
       } else {
         editingLoreId = null;
         document.getElementById('lore-name-input').value = '';
+        document.getElementById('lore-keywords-input').value = '';
         document.getElementById('lore-content-input').value = '';
       }
       document.getElementById('delete-lore-btn').disabled = presets.length === 0;
@@ -1676,6 +1752,7 @@
       editingLoreId = lore.id;
       document.getElementById('lore-select').value = lore.id;
       document.getElementById('lore-name-input').value = lore.name || '';
+      document.getElementById('lore-keywords-input').value = getLoreKeywords(lore).join('、');
       document.getElementById('lore-content-input').value = lore.content || '';
     }
 
@@ -1684,6 +1761,7 @@
       const newLore = {
         id: 'lore_' + Date.now(),
         name: '新しい部品',
+        keywords: [],
         content: ''
       };
       state.lorePresets.push(newLore);
@@ -1712,6 +1790,7 @@
         return;
       }
       lore.name = document.getElementById('lore-name-input').value.trim() || '名称未設定の部品';
+      lore.keywords = parseKeywords(document.getElementById('lore-keywords-input').value);
       lore.content = document.getElementById('lore-content-input').value;
       saveState();
       populateLibraryTab();
