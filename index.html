@@ -220,8 +220,8 @@
       <button onclick="openSettingsModal('library')" class="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#dedad7] transition hover:bg-surface-hover hover:text-white">
         <svg class="h-4 w-4 text-[#bdb9b5] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
         <div class="flex flex-col">
-          <span>追加設定ライブラリ</span>
-          <span class="text-[10px] text-[#aba7a3]">世界観・ルールの本（テーマごとにセット管理）</span>
+          <span>ロアブック</span>
+          <span class="text-[10px] text-[#aba7a3]">本の中にキーワード＋内容のセット</span>
         </div>
       </button>
 
@@ -350,7 +350,7 @@
             ナレーション・背景
           </button>
           <button onclick="switchModalTab('library')" id="tab-btn-library" class="rounded-lg px-3 py-1.5 text-xs font-medium transition shrink-0">
-            追加設定
+            ロアブック
           </button>
           <button onclick="switchModalTab('connection')" id="tab-btn-connection" class="rounded-lg px-3 py-1.5 text-xs font-medium transition shrink-0">
             接続・モデル設定
@@ -444,11 +444,11 @@
 
           <div class="flex flex-col gap-1.5">
             <div class="flex items-center justify-between">
-              <label class="text-xs font-medium text-[#dbd7d4]">追加設定（このキャラに適用するセット）</label>
+              <label class="text-xs font-medium text-[#dbd7d4]">ロアブック（このキャラに適用するセット）</label>
               <span id="char-lore-count" class="font-mono text-[11px] text-accent-mauveText">0 / 3</span>
             </div>
             <div id="char-lore-list" class="flex max-h-44 flex-col gap-1 overflow-y-auto rounded-xl border border-border-subtle bg-surface-base p-2"></div>
-            <span class="text-[11px] text-[#aba7a3]">優先順位は「キャラ → ナレーション → 追加設定」です。セットの登録・編集は「追加設定」タブから。キーワード付きのセットはロアブックとして自動で呼び出されるため、ここには選択肢として出ません。</span>
+            <span class="text-[11px] text-[#aba7a3]">優先順位は「キャラ → ナレーション → ロアブック」です。セットの登録・編集は「ロアブック」タブから。キーワード付きのセットは自動で呼び出されるため、ここには選択肢として出ません。</span>
           </div>
 
           <div class="flex flex-col gap-1.5">
@@ -575,58 +575,47 @@
           </div>
         </div>
 
-        <!-- TAB: Lore / Extra Settings Library -->
+        <!-- TAB: Lorebook -->
         <div id="tab-panel-library" class="hidden flex-col gap-5">
           <div class="rounded-xl border border-border-subtle bg-surface-base p-3.5 text-xs leading-relaxed text-[#bdb9b5]">
-            「本」として世界観やルールを登録する場所です。1冊の本（テーマ）の中に、キーワード＋内容の「セット」をいくつでも入れられます。優先順位は「キャラクター設定 → ナレーション設定 → 追加設定」です。<br>キーワードを登録したセットはロアブックとして働きます：直近の会話（最後の発言＋直前2〜3往復）にキーワードが出た時だけ、そのセットの内容が自動でAIに渡されます。同じ本の中では同時に発動せず、キーワードが最後に出たセットだけが発動します（本なしのセットはそれぞれ独立に発動します）。キーワードが空のセットは今まで通り、キャラクターで選んだ時だけ常時適用されます。
+            ロアブックに「本」を登録する場所です。登録するのは本の名前で、その中に「キーワード」と「内容」のセットをいくつでも追加できます。優先順位は「キャラクター設定 → ナレーション設定 → ロアブック」です。<br>キーワードのあるセットは、直近の会話（最後の発言＋直前2〜3往復）にキーワードが出た時だけ、その内容が自動でAIに渡されます。同じ本の中では同時に発動せず、キーワードが最後に出たセットだけが発動します。キーワードが空のセットは、キャラクターで選んだ時だけ常時適用されます（最大3つ）。
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-4">
             <div class="flex items-center gap-2">
-              <label class="text-xs font-medium text-[#b3afac]">登録済みの本・セット:</label>
+              <label class="text-xs font-medium text-[#b3afac]">登録済みの本:</label>
               <select id="lore-select" onchange="loadLoreIntoForm(this.value)" class="rounded-xl border border-border-strong bg-surface-base px-3 py-1.5 text-xs text-[#f1efed] focus:border-accent-mauve focus:outline-none">
               </select>
             </div>
             <div class="flex items-center gap-2">
-              <button onclick="createNewLorePreset()" class="rounded-xl border border-border-strong bg-surface-elevated px-3 py-1.5 text-xs font-medium text-[#edeae7] hover:bg-surface-hover">
-                + 新しいセットを作成
+              <button onclick="createNewLoreBook()" class="rounded-xl border border-border-strong bg-surface-elevated px-3 py-1.5 text-xs font-medium text-[#edeae7] hover:bg-surface-hover">
+                + 新しい本を作成
               </button>
-              <button onclick="createNewLoreInCurrentBook()" class="rounded-xl border border-border-strong bg-surface-elevated px-3 py-1.5 text-xs font-medium text-[#edeae7] hover:bg-surface-hover">
-                + この本にセットを追加
-              </button>
-              <button onclick="deleteCurrentLorePreset()" id="delete-lore-btn" class="rounded-xl border border-rose-900/50 bg-rose-950/30 px-3 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-900/40">
-                削除
+              <button onclick="deleteCurrentLoreBook()" id="delete-lore-btn" class="rounded-xl border border-rose-900/50 bg-rose-950/30 px-3 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-900/40">
+                この本を削除
               </button>
             </div>
           </div>
 
           <div class="flex flex-col gap-1.5">
-            <label class="text-xs font-medium text-[#dbd7d4]">セットの名前</label>
-            <input type="text" id="lore-name-input" class="rounded-xl border border-border-strong bg-surface-base px-3.5 py-2 text-sm text-white focus:border-accent-mauve focus:outline-none" placeholder="例: ファンタジー世界のギルドシステム" />
+            <label class="text-xs font-medium text-[#dbd7d4]">本の名前</label>
+            <input type="text" id="lore-name-input" class="rounded-xl border border-border-strong bg-surface-base px-3.5 py-2 text-sm text-white focus:border-accent-mauve focus:outline-none" placeholder="例: 日本の四季" />
           </div>
 
-          <div class="flex flex-col gap-1.5">
-            <label class="text-xs font-medium text-[#dbd7d4]">本（テーマ）</label>
-            <input type="text" id="lore-book-input" list="lore-book-list" class="rounded-xl border border-border-strong bg-surface-base px-3.5 py-2 text-sm text-white focus:border-accent-mauve focus:outline-none" placeholder="例: 日本の四季" />
-            <datalist id="lore-book-list"></datalist>
-            <span class="text-[11px] text-[#aba7a3]">このセットが入る本（テーマ）の名前です。同じ名前の本に入れたセット同士が、1冊にまとまります。候補から選ぶか、新しい名前を書けば新しい本になります。空欄なら「本なし」です。</span>
-          </div>
-
-          <div class="flex flex-col gap-1.5">
-            <label class="text-xs font-medium text-[#dbd7d4]">キーワード（ロアブック用）</label>
-            <input type="text" id="lore-keywords-input" class="rounded-xl border border-border-strong bg-surface-base px-3.5 py-2 text-sm text-white focus:border-accent-mauve focus:outline-none" placeholder="例: ギルド、依頼、冒険者" />
-            <span class="text-[11px] text-[#aba7a3]">「、」で区切って複数登録できます。キーワードを入れるとロアブックになり、キャラ側で選ばなくても、会話にキーワードが出た時だけ自動で適用されます（最大3つの制限の対象外）。空欄のままなら今まで通り、キャラで選んだ時だけ常時適用されます。</span>
-          </div>
-
-          <div class="flex flex-col gap-1.5">
-            <label class="text-xs font-medium text-[#dbd7d4]">セットの内容（世界観・ルールなど）</label>
-            <textarea id="lore-content-input" rows="7" class="rounded-xl border border-border-strong bg-surface-base p-3.5 text-xs leading-relaxed text-[#f1efed] focus:border-accent-mauve focus:outline-none" placeholder="例: 冒険者ギルドは依頼の仲介と身分の保証を行う組織。依頼は難易度でランク分けされ…"></textarea>
-            <span class="text-[11px] text-[#aba7a3]">ここでも <code class="text-[#dbd7d4]">{{user}}</code> 表記が使えます。</span>
+          <div class="flex flex-col gap-2">
+            <div class="flex items-center justify-between">
+              <label class="text-xs font-medium text-[#dbd7d4]">セット（キーワード＋内容）</label>
+              <button onclick="addLoreSetBlock()" class="rounded-xl border border-border-strong bg-surface-elevated px-3 py-1.5 text-xs font-medium text-[#edeae7] hover:bg-surface-hover">
+                + セットを追加
+              </button>
+            </div>
+            <span class="text-[11px] text-[#aba7a3]">キーワードは「、」で区切って複数登録できます。キーワードを入れると、会話にその言葉が出た時だけこのセットが自動で適用されます。空欄のままなら、キャラで選んだ時だけ常時適用されます。内容では <code class="text-[#dbd7d4]">{{user}}</code> 表記も使えます。</span>
+            <div id="lore-sets-container" class="flex flex-col gap-3"></div>
           </div>
 
           <div class="flex justify-end pt-2">
             <button onclick="saveLoreForm()" class="rounded-xl bg-accent-mauve px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-accent-mauveHover">
-              このセットを保存
+              この本を保存
             </button>
           </div>
         </div>
@@ -779,27 +768,27 @@
       }
     ];
 
-    const DEFAULT_LORE = [
+    const DEFAULT_LORE_BOOKS = [
       {
-        id: 'lore_fantasy_overview',
+        id: 'book_fantasy_overview',
         name: 'ファンタジー世界概要',
-        book: '',
-        keywords: [],
-        content: '魔法と剣が共存する世界。人々は王都を中心に暮らし、森や遺跡には古代の魔法の名残が眠っている。冒険者として依頼を受けて各地を旅するのは、一般的な生き方の一つである。'
+        sets: [
+          { id: 'lore_fantasy_overview', keywords: [], content: '魔法と剣が共存する世界。人々は王都を中心に暮らし、森や遺跡には古代の魔法の名残が眠っている。冒険者として依頼を受けて各地を旅するのは、一般的な生き方の一つである。' }
+        ]
       },
       {
-        id: 'lore_guild_system',
+        id: 'book_guild_system',
         name: 'ファンタジー世界のギルドシステム',
-        book: '',
-        keywords: [],
-        content: '冒険者ギルドは、依頼の仲介と冒険者の身分の保証を行う組織。依頼は難易度によってランク分けされ、達成すると報酬と信用が得られる。ギルドへの登録には簡単な審査があり、受付担当は冒険者たちの顔なじみになりやすい。'
+        sets: [
+          { id: 'lore_guild_system', keywords: [], content: '冒険者ギルドは、依頼の仲介と冒険者の身分の保証を行う組織。依頼は難易度によってランク分けされ、達成すると報酬と信用が得られる。ギルドへの登録には簡単な審査があり、受付担当は冒険者たちの顔なじみになりやすい。' }
+        ]
       },
       {
-        id: 'lore_creatures',
+        id: 'book_creatures',
         name: 'ファンタジー世界の生物たち',
-        book: '',
-        keywords: [],
-        content: '森にはスライムやゴブリンなどの小魔物が棲み、深い森や山岳地帯には大型の魔獣も現れる。人に懐く種もいれば、言葉を持つ亜人種もいる。月の光に反応して姿や性質を変える生物もいるとされる。'
+        sets: [
+          { id: 'lore_creatures', keywords: [], content: '森にはスライムやゴブリンなどの小魔物が棲み、深い森や山岳地帯には大型の魔獣も現れる。人に懐く種もいれば、言葉を持つ亜人種もいる。月の光に反応して姿や性質を変える生物もいるとされる。' }
+        ]
       }
     ];
 
@@ -821,7 +810,7 @@
         bgDim: 75
       },
       characters: DEFAULT_CHARACTERS,
-      lorePresets: DEFAULT_LORE,
+      loreBooks: DEFAULT_LORE_BOOKS,
       activeCharacterId: 'char_archivist',
       chats: [],
       activeChatId: null
@@ -848,18 +837,23 @@
         characters: Array.isArray(rawObj.characters) && rawObj.characters.length > 0
           ? rawObj.characters
           : base.characters,
-        lorePresets: Array.isArray(rawObj.lorePresets) ? rawObj.lorePresets : base.lorePresets,
+        loreBooks: base.loreBooks,
         chats: Array.isArray(rawObj.chats) ? rawObj.chats : []
       };
-      merged.lorePresets = merged.lorePresets.map(l => ({
-        ...l,
-        keywords: parseKeywords(l.keywords),
-        book: typeof l.book === 'string' ? l.book : ''
-      }));
+      if (Array.isArray(rawObj.loreBooks)) {
+        merged.loreBooks = normalizeLoreBooks(rawObj.loreBooks);
+      } else if (Array.isArray(rawObj.lorePresets)) {
+        // Migrate the old flat preset list into books (set ids keep the old preset ids,
+        // so character loreIds stay valid).
+        merged.loreBooks = migrateLorePresetsToBooks(rawObj.lorePresets);
+      }
+      delete merged.lorePresets;
+      const allSetIds = new Set();
+      merged.loreBooks.forEach(b => (b.sets || []).forEach(s => allSetIds.add(s.id)));
       merged.characters = merged.characters.map(c => ({
         ...c,
         loreIds: Array.isArray(c.loreIds)
-          ? c.loreIds.filter(id => merged.lorePresets.some(l => l.id === id)).slice(0, 3)
+          ? c.loreIds.filter(id => allSetIds.has(id)).slice(0, 3)
           : []
       }));
       if (!merged.characters.some(c => c.id === merged.activeCharacterId)) {
@@ -1324,22 +1318,47 @@
       return parseKeywords(lore?.keywords);
     }
 
-    function getLoreBookName(lore) {
-      return typeof lore?.book === 'string' ? lore.book.trim() : '';
+    function normalizeLoreBooks(rawBooks) {
+      if (!Array.isArray(rawBooks)) return [];
+      return rawBooks.map((b, bi) => ({
+        id: typeof b?.id === 'string' && b.id ? b.id : 'book_imported_' + bi,
+        name: typeof b?.name === 'string' ? b.name : '',
+        sets: (Array.isArray(b?.sets) ? b.sets : []).map((s, si) => ({
+          id: typeof s?.id === 'string' && s.id ? s.id : 'set_imported_' + bi + '_' + si,
+          keywords: parseKeywords(s?.keywords),
+          content: typeof s?.content === 'string' ? s.content : ''
+        }))
+      }));
     }
 
-    function groupLoreByBook(presets) {
-      const groups = [];
+    function migrateLorePresetsToBooks(presets) {
+      const books = [];
       (presets || []).forEach(l => {
-        const book = getLoreBookName(l);
-        let group = groups.find(g => g.book === book);
-        if (!group) {
-          group = { book: book, items: [] };
-          groups.push(group);
+        const bookName = (typeof l?.book === 'string' ? l.book.trim() : '') || (typeof l?.name === 'string' && l.name.trim() ? l.name.trim() : '名称未設定の本');
+        let book = books.find(b => b.name === bookName);
+        if (!book) {
+          book = { id: 'book_' + (l?.id || ('migrated_' + books.length)), name: bookName, sets: [] };
+          books.push(book);
         }
-        group.items.push(l);
+        book.sets.push({
+          id: typeof l?.id === 'string' && l.id ? l.id : 'set_migrated_' + book.sets.length,
+          keywords: parseKeywords(l?.keywords),
+          content: typeof l?.content === 'string' ? l.content : ''
+        });
       });
-      return groups;
+      return books;
+    }
+
+    function getAllLoreSets() {
+      const result = [];
+      (state.loreBooks || []).forEach(book => {
+        (book.sets || []).forEach(set => result.push({ book: book, set: set }));
+      });
+      return result;
+    }
+
+    function findLoreSet(setId) {
+      return getAllLoreSets().find(entry => entry.set.id === setId) || null;
     }
 
     function getRecentConversationText(chat) {
@@ -1355,7 +1374,7 @@
       const resolvedUserPersona = resolveUserPlaceholders(user.persona || '');
       const resolvedNarrationRules = resolveUserPlaceholders(state.narrationSettings?.rules || '');
 
-      let prompt = '【優先順位】設定の内容が矛盾する場合は、1.キャラクター設定、2.ナレーション設定、3.追加設定 の順に優先してください。\n\n\n';
+      let prompt = '【優先順位】設定の内容が矛盾する場合は、1.キャラクター設定、2.ナレーション設定、3.ロアブック の順に優先してください。\n\n\n';
       prompt = prompt.slice(0, -1) + '【キャラクター設定】' + String.fromCharCode(10);
       prompt += resolvedCharPrompt;
       prompt += '\n\n\n';
@@ -1371,8 +1390,8 @@
       const alwaysOnItems = [];
       const triggeredItems = [];
       const triggeredCandidates = [];
-      (state.lorePresets || []).forEach(l => {
-        const keywords = getLoreKeywords(l);
+      getAllLoreSets().forEach(entry => {
+        const keywords = getLoreKeywords(entry.set);
         if (keywords.length > 0) {
           if (recentText) {
             let lastPos = -1;
@@ -1385,48 +1404,41 @@
               }
             });
             if (lastPos >= 0) {
-              triggeredCandidates.push({ lore: l, lastPos: lastPos, keywordLength: lastKeywordLength });
+              triggeredCandidates.push({ book: entry.book, set: entry.set, lastPos: lastPos, keywordLength: lastKeywordLength });
             }
           }
-        } else if (selectedIds.includes(l.id)) {
-          alwaysOnItems.push(l);
+        } else if (selectedIds.includes(entry.set.id)) {
+          alwaysOnItems.push(entry);
         }
       });
-      // Within the same book, only one entry fires: the one whose keyword appeared most recently.
-      // Bookless entries are independent and each fires on its own.
+      // Within the same book, only one set fires: the one whose keyword appeared most recently.
       const bestByBook = new Map();
-      const winnerIds = new Set();
       triggeredCandidates.forEach(c => {
-        const book = getLoreBookName(c.lore);
-        if (!book) {
-          winnerIds.add(c.lore.id);
-          return;
-        }
-        const best = bestByBook.get(book);
+        const best = bestByBook.get(c.book.id);
         if (!best || c.lastPos > best.lastPos || (c.lastPos === best.lastPos && c.keywordLength > best.keywordLength)) {
-          bestByBook.set(book, c);
+          bestByBook.set(c.book.id, c);
         }
       });
-      bestByBook.forEach(c => winnerIds.add(c.lore.id));
+      const winnerIds = new Set(Array.from(bestByBook.values()).map(c => c.set.id));
       triggeredCandidates.forEach(c => {
-        if (winnerIds.has(c.lore.id)) triggeredItems.push(c.lore);
+        if (winnerIds.has(c.set.id)) triggeredItems.push(c);
       });
 
       const loreItems = alwaysOnItems.slice(0, 3);
       if (loreItems.length > 0) {
         prompt += '\n\n';
-        prompt += '【追加設定】' + String.fromCharCode(10);
-        loreItems.forEach(l => {
-          prompt += `■ ${l.name}\n${resolveUserPlaceholders(l.content || '').trim()}\n\n`;
+        prompt += '【ロアブック（常時適用）】' + String.fromCharCode(10);
+        loreItems.forEach(entry => {
+          prompt += `■ ${entry.book.name}\n${resolveUserPlaceholders(entry.set.content || '').trim()}\n\n`;
         });
       }
 
       if (triggeredItems.length > 0) {
         prompt += '\n\n';
-        prompt += '【追加設定（キーワード一致で呼び出されたロアブック）】' + String.fromCharCode(10);
+        prompt += '【ロアブック（キーワード一致で呼び出されたもの）】' + String.fromCharCode(10);
         prompt += '以下の情報は、直近の会話にキーワードが含まれていたため追加されたものです。この場面に関連する範囲で自然に反映してください。\n';
-        triggeredItems.forEach(l => {
-          prompt += `■ ${l.name}\n${resolveUserPlaceholders(l.content || '').trim()}\n\n`;
+        triggeredItems.forEach(entry => {
+          prompt += `■ ${entry.book.name}\n${resolveUserPlaceholders(entry.set.content || '').trim()}\n\n`;
         });
       }
 
@@ -1628,39 +1640,38 @@
     function renderLoreCheckboxes(selectedIds) {
       const listEl = document.getElementById('char-lore-list');
       const countEl = document.getElementById('char-lore-count');
-      const presets = state.lorePresets || [];
-      // Only keyword-less items are selectable here; keyword items are lorebook entries and fire automatically.
+      const books = state.loreBooks || [];
+      // Only keyword-less sets are selectable here; keyword sets are lorebook entries and fire automatically.
       const effectiveSelected = selectedIds.filter(id => {
-        const lore = presets.find(l => l.id === id);
-        return lore && getLoreKeywords(lore).length === 0;
+        const found = findLoreSet(id);
+        return found && getLoreKeywords(found.set).length === 0;
       });
-      if (presets.length === 0) {
-        listEl.innerHTML = '<div class="px-2 py-3 text-center text-[11px] text-[#aba7a3]">登録済みのセットがありません（「追加設定」タブで作成できます）</div>';
+      const totalSets = books.reduce((n, b) => n + (b.sets || []).length, 0);
+      if (totalSets === 0) {
+        listEl.innerHTML = '<div class="px-2 py-3 text-center text-[11px] text-[#aba7a3]">登録済みの本がありません（「ロアブック」タブで作成できます）</div>';
       } else {
-        const groups = groupLoreByBook(presets);
-        const hasBook = groups.some(g => g.book);
-        const renderItem = (l) => {
-          const keywords = getLoreKeywords(l);
+        const renderSet = (set) => {
+          const keywords = getLoreKeywords(set);
           if (keywords.length > 0) {
             return `
           <div class="flex items-center gap-2.5 rounded-lg px-2 py-1.5">
-            <span class="text-xs text-[#edeae7]">${escapeHtml(l.name)}</span>
-            <span class="rounded-md border border-border-subtle bg-surface-base px-1.5 py-0.5 text-[10px] text-[#bdb9b5]">ロアブック（自動）: ${escapeHtml(keywords.join('、'))}</span>
+            <span class="text-xs text-[#edeae7]">${escapeHtml(keywords.join('、'))}</span>
+            <span class="rounded-md border border-border-subtle bg-surface-base px-1.5 py-0.5 text-[10px] text-[#bdb9b5]">ロアブック（自動）</span>
           </div>
         `;
           }
+          const preview = (set.content || '').trim().slice(0, 30) || '（内容が空のセット）';
           return `
           <label class="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 transition hover:bg-surface-hover">
-            <input type="checkbox" class="lore-check accent-[#8c4d5e]" value="${l.id}" ${effectiveSelected.includes(l.id) ? 'checked' : ''} onchange="handleLoreCheckChange(this)" />
-            <span class="text-xs text-[#edeae7]">${escapeHtml(l.name)}</span>
+            <input type="checkbox" class="lore-check accent-[#8c4d5e]" value="${set.id}" ${effectiveSelected.includes(set.id) ? 'checked' : ''} onchange="handleLoreCheckChange(this)" />
+            <span class="text-xs text-[#edeae7]">${escapeHtml(preview)}</span>
           </label>
         `;
         };
-        listEl.innerHTML = groups.map(g => {
-          const heading = hasBook
-            ? `<div class="px-2 pt-2.5 pb-0.5 text-[10px] font-semibold tracking-wide text-[#bdb9b5]">${escapeHtml(g.book || '本なし')}</div>`
-            : '';
-          return heading + g.items.map(renderItem).join('');
+        listEl.innerHTML = books.map(book => {
+          if (!book.sets || book.sets.length === 0) return '';
+          const heading = `<div class="px-2 pt-2.5 pb-0.5 text-[10px] font-semibold tracking-wide text-[#bdb9b5]">${escapeHtml(book.name || '名称未設定の本')}</div>`;
+          return heading + book.sets.map(renderSet).join('');
         }).join('');
       }
       countEl.textContent = `${effectiveSelected.length} / 3`;
@@ -1674,7 +1685,7 @@
       const checked = getCheckedLoreIds();
       if (checked.length > 3) {
         checkbox.checked = false;
-        showToast('追加設定は最大3つまでです');
+        showToast('常時適用は最大3つまでです');
         return;
       }
       document.getElementById('char-lore-count').textContent = `${checked.length} / 3`;
@@ -1793,23 +1804,68 @@
       showToast(`${char.name} の設定を保存しました`);
     }
 
-    // --- Lore / Extra Settings Library Tab ---
+    // --- Lorebook Tab (books containing keyword+content sets) ---
+    function loreSetBlockHtml(set) {
+      const keywords = set ? getLoreKeywords(set).join('、') : '';
+      const content = set ? (set.content || '') : '';
+      const setId = set ? set.id : '';
+      return `
+      <div class="lore-set-block flex flex-col gap-2 rounded-xl border border-border-subtle bg-surface-base p-3.5" data-set-id="${setId}">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold text-[#bdb9b5]">セット</span>
+          <button type="button" onclick="removeLoreSetBlock(this)" class="rounded-lg border border-rose-900/50 bg-rose-950/30 px-2 py-1 text-[11px] font-medium text-rose-300 hover:bg-rose-900/40">このセットを削除</button>
+        </div>
+        <label class="text-[11px] font-medium text-[#dbd7d4]">キーワード</label>
+        <input type="text" class="lore-set-keywords rounded-xl border border-border-strong bg-surface-elevated px-3 py-2 text-sm text-white focus:border-accent-mauve focus:outline-none" placeholder="例: 4月、春、始業式" value="${escapeHtml(keywords)}" />
+        <label class="text-[11px] font-medium text-[#dbd7d4]">内容</label>
+        <textarea rows="5" class="lore-set-content rounded-xl border border-border-strong bg-surface-elevated p-3 text-xs leading-relaxed text-[#f1efed] focus:border-accent-mauve focus:outline-none" placeholder="例: 春は始業式の季節。新入生が多く、工房にも若い依頼人が増える…">${escapeHtml(content)}</textarea>
+      </div>`;
+    }
+
+    function renderLoreSetBlocks(sets) {
+      const container = document.getElementById('lore-sets-container');
+      const list = Array.isArray(sets) && sets.length > 0 ? sets : [null];
+      container.innerHTML = list.map(s => loreSetBlockHtml(s)).join('');
+    }
+
+    function addLoreSetBlock() {
+      const container = document.getElementById('lore-sets-container');
+      container.insertAdjacentHTML('beforeend', loreSetBlockHtml(null));
+    }
+
+    function removeLoreSetBlock(btn) {
+      const block = btn.closest('.lore-set-block');
+      if (block) block.remove();
+      const container = document.getElementById('lore-sets-container');
+      if (container.querySelectorAll('.lore-set-block').length === 0) {
+        container.innerHTML = loreSetBlockHtml(null);
+      }
+    }
+
+    function collectLoreSetsFromForm() {
+      const blocks = document.querySelectorAll('#lore-sets-container .lore-set-block');
+      const sets = [];
+      blocks.forEach((block, i) => {
+        const keywords = parseKeywords(block.querySelector('.lore-set-keywords').value);
+        const content = block.querySelector('.lore-set-content').value;
+        if (keywords.length === 0 && !content.trim()) return;
+        sets.push({
+          id: block.dataset.setId || ('set_' + Date.now() + '_' + i),
+          keywords: keywords,
+          content: content
+        });
+      });
+      return sets;
+    }
+
     function populateLibraryTab() {
       const select = document.getElementById('lore-select');
-      const presets = state.lorePresets || [];
-      const groups = groupLoreByBook(presets);
-      select.innerHTML = groups.map(g => {
-        const options = g.items.map(l => `<option value="${l.id}">${escapeHtml(l.name)}</option>`).join('');
-        return `<optgroup label="${escapeHtml(g.book || '本なし')}">${options}</optgroup>`;
-      }).join('');
-      const bookList = document.getElementById('lore-book-list');
-      if (bookList) {
-        bookList.innerHTML = groups.filter(g => g.book).map(g => `<option value="${escapeHtml(g.book)}"></option>`).join('');
-      }
+      const books = state.loreBooks || [];
+      select.innerHTML = books.map(b => `<option value="${b.id}">${escapeHtml(b.name || '名称未設定の本')}</option>`).join('');
 
-      const targetId = editingLoreId && presets.some(l => l.id === editingLoreId)
+      const targetId = editingLoreId && books.some(b => b.id === editingLoreId)
         ? editingLoreId
-        : (presets[0]?.id || null);
+        : (books[0]?.id || null);
 
       if (targetId) {
         select.value = targetId;
@@ -1817,82 +1873,59 @@
       } else {
         editingLoreId = null;
         document.getElementById('lore-name-input').value = '';
-        document.getElementById('lore-book-input').value = '';
-        document.getElementById('lore-keywords-input').value = '';
-        document.getElementById('lore-content-input').value = '';
+        renderLoreSetBlocks([]);
       }
-      document.getElementById('delete-lore-btn').disabled = presets.length === 0;
+      document.getElementById('delete-lore-btn').disabled = books.length === 0;
     }
 
-    function loadLoreIntoForm(loreId) {
-      const lore = (state.lorePresets || []).find(l => l.id === loreId);
-      if (!lore) return;
-      editingLoreId = lore.id;
-      document.getElementById('lore-select').value = lore.id;
-      document.getElementById('lore-name-input').value = lore.name || '';
-      document.getElementById('lore-book-input').value = getLoreBookName(lore);
-      document.getElementById('lore-keywords-input').value = getLoreKeywords(lore).join('、');
-      document.getElementById('lore-content-input').value = lore.content || '';
+    function loadLoreIntoForm(bookId) {
+      const book = (state.loreBooks || []).find(b => b.id === bookId);
+      if (!book) return;
+      editingLoreId = book.id;
+      document.getElementById('lore-select').value = book.id;
+      document.getElementById('lore-name-input').value = book.name || '';
+      renderLoreSetBlocks(book.sets || []);
     }
 
-    function createNewLorePreset() {
-      if (!Array.isArray(state.lorePresets)) state.lorePresets = [];
-      const newLore = {
-        id: 'lore_' + Date.now(),
-        name: '新しいセット',
-        book: '',
-        keywords: [],
-        content: ''
+    function createNewLoreBook() {
+      if (!Array.isArray(state.loreBooks)) state.loreBooks = [];
+      const newBook = {
+        id: 'book_' + Date.now(),
+        name: '新しい本',
+        sets: [{ id: 'set_' + Date.now(), keywords: [], content: '' }]
       };
-      state.lorePresets.push(newLore);
-      editingLoreId = newLore.id;
+      state.loreBooks.push(newBook);
+      editingLoreId = newBook.id;
       saveState();
       populateLibraryTab();
-      showToast('新しいセットの枠を作成しました');
+      showToast('新しい本を作成しました');
     }
 
-    function createNewLoreInCurrentBook() {
-      if (!Array.isArray(state.lorePresets)) state.lorePresets = [];
-      const book = document.getElementById('lore-book-input').value.trim();
-      const newLore = {
-        id: 'lore_' + Date.now(),
-        name: '新しいセット',
-        book: book,
-        keywords: [],
-        content: ''
-      };
-      state.lorePresets.push(newLore);
-      editingLoreId = newLore.id;
-      saveState();
-      populateLibraryTab();
-      showToast(book ? `「${book}」に新しいセットを作成しました` : '新しいセットの枠を作成しました');
-    }
-
-    function deleteCurrentLorePreset() {
+    function deleteCurrentLoreBook() {
       if (!editingLoreId) return;
-      state.lorePresets = (state.lorePresets || []).filter(l => l.id !== editingLoreId);
+      const book = (state.loreBooks || []).find(b => b.id === editingLoreId);
+      const removedSetIds = new Set((book?.sets || []).map(s => s.id));
+      state.loreBooks = (state.loreBooks || []).filter(b => b.id !== editingLoreId);
       state.characters.forEach(c => {
-        if (Array.isArray(c.loreIds)) c.loreIds = c.loreIds.filter(id => id !== editingLoreId);
+        if (Array.isArray(c.loreIds)) c.loreIds = c.loreIds.filter(id => !removedSetIds.has(id));
       });
-      editingLoreId = state.lorePresets[0]?.id || null;
+      editingLoreId = state.loreBooks[0]?.id || null;
       saveState();
       populateLibraryTab();
-      showToast('セットを削除しました');
+      showToast('本を削除しました');
     }
 
     function saveLoreForm() {
-      const lore = (state.lorePresets || []).find(l => l.id === editingLoreId);
-      if (!lore) {
-        showToast('先にセットを作成してください');
+      const book = (state.loreBooks || []).find(b => b.id === editingLoreId);
+      if (!book) {
+        showToast('先に本を作成してください');
         return;
       }
-      lore.name = document.getElementById('lore-name-input').value.trim() || '名称未設定のセット';
-      lore.book = document.getElementById('lore-book-input').value.trim();
-      lore.keywords = parseKeywords(document.getElementById('lore-keywords-input').value);
-      lore.content = document.getElementById('lore-content-input').value;
+      book.name = document.getElementById('lore-name-input').value.trim() || '名称未設定の本';
+      book.sets = collectLoreSetsFromForm();
       saveState();
       populateLibraryTab();
-      showToast(`${lore.name} を保存しました`);
+      showToast(`「${book.name}」を保存しました`);
     }
 
     // --- User Profile Tab ("私の設定") ---
