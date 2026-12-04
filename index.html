@@ -578,7 +578,7 @@
         <!-- TAB: Lore / Extra Settings Library -->
         <div id="tab-panel-library" class="hidden flex-col gap-5">
           <div class="rounded-xl border border-border-subtle bg-surface-base p-3.5 text-xs leading-relaxed text-[#bdb9b5]">
-            世界観やルールの「部品」をここに登録しておくと、キャラクター設定でキャラごとに最大3つまで選んで適用できます。優先順位は「キャラクター設定 → ナレーション設定 → 追加設定」です。<br>キーワードを登録した部品は「ロアブック」として働きます：直近の会話（最後の発言＋直前2〜3往復）にキーワードが出た時だけ、その内容が自動でAIに渡されます。キーワードが空の部品は今まで通り、キャラクターで選んだ時だけ常時適用されます。部品に「本（テーマ）」の名前を付けると、テーマごとに項目をまとめて追加・管理できます。
+            世界観やルールの「部品」をここに登録しておくと、キャラクター設定でキャラごとに最大3つまで選んで適用できます。優先順位は「キャラクター設定 → ナレーション設定 → 追加設定」です。<br>キーワードを登録した部品は「ロアブック」として働きます：直近の会話（最後の発言＋直前2〜3往復）にキーワードが出た時だけ、その内容が自動でAIに渡されます。キーワードが空の部品は今まで通り、キャラクターで選んだ時だけ常時適用されます。部品に「本（テーマ）」の名前を付けると、テーマごとに項目をまとめて追加・管理できます。同じ本の中の項目は同時に発動せず、キーワードが最後に出た項目だけが発動します（本なしの項目はそれぞれ独立に発動します）。
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-4">
@@ -1370,15 +1370,46 @@
       const recentText = getRecentConversationText(chat);
       const alwaysOnItems = [];
       const triggeredItems = [];
+      const triggeredCandidates = [];
       (state.lorePresets || []).forEach(l => {
         const keywords = getLoreKeywords(l);
         if (keywords.length > 0) {
-          if (recentText && keywords.some(k => recentText.includes(k))) {
-            triggeredItems.push(l);
+          if (recentText) {
+            let lastPos = -1;
+            let lastKeywordLength = 0;
+            keywords.forEach(k => {
+              const pos = recentText.lastIndexOf(k);
+              if (pos > lastPos || (pos === lastPos && pos >= 0 && k.length > lastKeywordLength)) {
+                lastPos = pos;
+                lastKeywordLength = k.length;
+              }
+            });
+            if (lastPos >= 0) {
+              triggeredCandidates.push({ lore: l, lastPos: lastPos, keywordLength: lastKeywordLength });
+            }
           }
         } else if (selectedIds.includes(l.id)) {
           alwaysOnItems.push(l);
         }
+      });
+      // Within the same book, only one entry fires: the one whose keyword appeared most recently.
+      // Bookless entries are independent and each fires on its own.
+      const bestByBook = new Map();
+      const winnerIds = new Set();
+      triggeredCandidates.forEach(c => {
+        const book = getLoreBookName(c.lore);
+        if (!book) {
+          winnerIds.add(c.lore.id);
+          return;
+        }
+        const best = bestByBook.get(book);
+        if (!best || c.lastPos > best.lastPos || (c.lastPos === best.lastPos && c.keywordLength > best.keywordLength)) {
+          bestByBook.set(book, c);
+        }
+      });
+      bestByBook.forEach(c => winnerIds.add(c.lore.id));
+      triggeredCandidates.forEach(c => {
+        if (winnerIds.has(c.lore.id)) triggeredItems.push(c.lore);
       });
 
       const loreItems = alwaysOnItems.slice(0, 3);
