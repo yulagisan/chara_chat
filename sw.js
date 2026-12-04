@@ -1,4 +1,4 @@
-const CACHE = 'persona-chat-v5';
+const CACHE = 'persona-chat-v6';
 const CORE = [
   './',
   './index.html',
