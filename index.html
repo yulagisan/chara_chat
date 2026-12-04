@@ -221,7 +221,7 @@
         <svg class="h-4 w-4 text-[#bdb9b5] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
         <div class="flex flex-col">
           <span>追加設定ライブラリ</span>
-          <span class="text-[10px] text-[#aba7a3]">世界観・ルールの部品（キャラごとに最大3つ）</span>
+          <span class="text-[10px] text-[#aba7a3]">世界観・ルールの本（テーマごとにセット管理）</span>
         </div>
       </button>
 
@@ -444,11 +444,11 @@
 
           <div class="flex flex-col gap-1.5">
             <div class="flex items-center justify-between">
-              <label class="text-xs font-medium text-[#dbd7d4]">追加設定（このキャラに適用する部品）</label>
+              <label class="text-xs font-medium text-[#dbd7d4]">追加設定（このキャラに適用するセット）</label>
               <span id="char-lore-count" class="font-mono text-[11px] text-accent-mauveText">0 / 3</span>
             </div>
             <div id="char-lore-list" class="flex max-h-44 flex-col gap-1 overflow-y-auto rounded-xl border border-border-subtle bg-surface-base p-2"></div>
-            <span class="text-[11px] text-[#aba7a3]">優先順位は「キャラ → ナレーション → 追加設定」です。部品の登録・編集は「追加設定」タブから。キーワード付きの部品はロアブックとして自動で呼び出されるため、ここには選択肢として出ません。</span>
+            <span class="text-[11px] text-[#aba7a3]">優先順位は「キャラ → ナレーション → 追加設定」です。セットの登録・編集は「追加設定」タブから。キーワード付きのセットはロアブックとして自動で呼び出されるため、ここには選択肢として出ません。</span>
           </div>
 
           <div class="flex flex-col gap-1.5">
@@ -578,21 +578,21 @@
         <!-- TAB: Lore / Extra Settings Library -->
         <div id="tab-panel-library" class="hidden flex-col gap-5">
           <div class="rounded-xl border border-border-subtle bg-surface-base p-3.5 text-xs leading-relaxed text-[#bdb9b5]">
-            世界観やルールの「部品」をここに登録しておくと、キャラクター設定でキャラごとに最大3つまで選んで適用できます。優先順位は「キャラクター設定 → ナレーション設定 → 追加設定」です。<br>キーワードを登録した部品は「ロアブック」として働きます：直近の会話（最後の発言＋直前2〜3往復）にキーワードが出た時だけ、その内容が自動でAIに渡されます。キーワードが空の部品は今まで通り、キャラクターで選んだ時だけ常時適用されます。部品に「本（テーマ）」の名前を付けると、テーマごとに項目をまとめて追加・管理できます。同じ本の中の項目は同時に発動せず、キーワードが最後に出た項目だけが発動します（本なしの項目はそれぞれ独立に発動します）。
+            「本」として世界観やルールを登録する場所です。1冊の本（テーマ）の中に、キーワード＋内容の「セット」をいくつでも入れられます。優先順位は「キャラクター設定 → ナレーション設定 → 追加設定」です。<br>キーワードを登録したセットはロアブックとして働きます：直近の会話（最後の発言＋直前2〜3往復）にキーワードが出た時だけ、そのセットの内容が自動でAIに渡されます。同じ本の中では同時に発動せず、キーワードが最後に出たセットだけが発動します（本なしのセットはそれぞれ独立に発動します）。キーワードが空のセットは今まで通り、キャラクターで選んだ時だけ常時適用されます。
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-4">
             <div class="flex items-center gap-2">
-              <label class="text-xs font-medium text-[#b3afac]">登録済みの部品:</label>
+              <label class="text-xs font-medium text-[#b3afac]">登録済みの本・セット:</label>
               <select id="lore-select" onchange="loadLoreIntoForm(this.value)" class="rounded-xl border border-border-strong bg-surface-base px-3 py-1.5 text-xs text-[#f1efed] focus:border-accent-mauve focus:outline-none">
               </select>
             </div>
             <div class="flex items-center gap-2">
               <button onclick="createNewLorePreset()" class="rounded-xl border border-border-strong bg-surface-elevated px-3 py-1.5 text-xs font-medium text-[#edeae7] hover:bg-surface-hover">
-                + 新規の部品を作成
+                + 新しいセットを作成
               </button>
               <button onclick="createNewLoreInCurrentBook()" class="rounded-xl border border-border-strong bg-surface-elevated px-3 py-1.5 text-xs font-medium text-[#edeae7] hover:bg-surface-hover">
-                + このテーマに項目を追加
+                + この本にセットを追加
               </button>
               <button onclick="deleteCurrentLorePreset()" id="delete-lore-btn" class="rounded-xl border border-rose-900/50 bg-rose-950/30 px-3 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-900/40">
                 削除
@@ -601,7 +601,7 @@
           </div>
 
           <div class="flex flex-col gap-1.5">
-            <label class="text-xs font-medium text-[#dbd7d4]">部品の名前</label>
+            <label class="text-xs font-medium text-[#dbd7d4]">セットの名前</label>
             <input type="text" id="lore-name-input" class="rounded-xl border border-border-strong bg-surface-base px-3.5 py-2 text-sm text-white focus:border-accent-mauve focus:outline-none" placeholder="例: ファンタジー世界のギルドシステム" />
           </div>
 
@@ -609,7 +609,7 @@
             <label class="text-xs font-medium text-[#dbd7d4]">本（テーマ）</label>
             <input type="text" id="lore-book-input" list="lore-book-list" class="rounded-xl border border-border-strong bg-surface-base px-3.5 py-2 text-sm text-white focus:border-accent-mauve focus:outline-none" placeholder="例: 日本の四季" />
             <datalist id="lore-book-list"></datalist>
-            <span class="text-[11px] text-[#aba7a3]">同じ名前の本を付けた項目同士が、1つのテーマにまとまります。候補から選ぶか、新しい名前を書けば新しい本になります。空欄なら「本なし」です。</span>
+            <span class="text-[11px] text-[#aba7a3]">このセットが入る本（テーマ）の名前です。同じ名前の本に入れたセット同士が、1冊にまとまります。候補から選ぶか、新しい名前を書けば新しい本になります。空欄なら「本なし」です。</span>
           </div>
 
           <div class="flex flex-col gap-1.5">
@@ -619,14 +619,14 @@
           </div>
 
           <div class="flex flex-col gap-1.5">
-            <label class="text-xs font-medium text-[#dbd7d4]">部品の内容（世界観・ルールなど）</label>
+            <label class="text-xs font-medium text-[#dbd7d4]">セットの内容（世界観・ルールなど）</label>
             <textarea id="lore-content-input" rows="7" class="rounded-xl border border-border-strong bg-surface-base p-3.5 text-xs leading-relaxed text-[#f1efed] focus:border-accent-mauve focus:outline-none" placeholder="例: 冒険者ギルドは依頼の仲介と身分の保証を行う組織。依頼は難易度でランク分けされ…"></textarea>
             <span class="text-[11px] text-[#aba7a3]">ここでも <code class="text-[#dbd7d4]">{{user}}</code> 表記が使えます。</span>
           </div>
 
           <div class="flex justify-end pt-2">
             <button onclick="saveLoreForm()" class="rounded-xl bg-accent-mauve px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-accent-mauveHover">
-              この部品を保存
+              このセットを保存
             </button>
           </div>
         </div>
@@ -1635,7 +1635,7 @@
         return lore && getLoreKeywords(lore).length === 0;
       });
       if (presets.length === 0) {
-        listEl.innerHTML = '<div class="px-2 py-3 text-center text-[11px] text-[#aba7a3]">登録済みの部品がありません（「追加設定」タブで作成できます）</div>';
+        listEl.innerHTML = '<div class="px-2 py-3 text-center text-[11px] text-[#aba7a3]">登録済みのセットがありません（「追加設定」タブで作成できます）</div>';
       } else {
         const groups = groupLoreByBook(presets);
         const hasBook = groups.some(g => g.book);
@@ -1839,7 +1839,7 @@
       if (!Array.isArray(state.lorePresets)) state.lorePresets = [];
       const newLore = {
         id: 'lore_' + Date.now(),
-        name: '新しい部品',
+        name: '新しいセット',
         book: '',
         keywords: [],
         content: ''
@@ -1848,7 +1848,7 @@
       editingLoreId = newLore.id;
       saveState();
       populateLibraryTab();
-      showToast('新しい部品の枠を作成しました');
+      showToast('新しいセットの枠を作成しました');
     }
 
     function createNewLoreInCurrentBook() {
@@ -1856,7 +1856,7 @@
       const book = document.getElementById('lore-book-input').value.trim();
       const newLore = {
         id: 'lore_' + Date.now(),
-        name: '新しい部品',
+        name: '新しいセット',
         book: book,
         keywords: [],
         content: ''
@@ -1865,7 +1865,7 @@
       editingLoreId = newLore.id;
       saveState();
       populateLibraryTab();
-      showToast(book ? `「${book}」に新しい項目を作成しました` : '新しい部品の枠を作成しました');
+      showToast(book ? `「${book}」に新しいセットを作成しました` : '新しいセットの枠を作成しました');
     }
 
     function deleteCurrentLorePreset() {
@@ -1877,16 +1877,16 @@
       editingLoreId = state.lorePresets[0]?.id || null;
       saveState();
       populateLibraryTab();
-      showToast('部品を削除しました');
+      showToast('セットを削除しました');
     }
 
     function saveLoreForm() {
       const lore = (state.lorePresets || []).find(l => l.id === editingLoreId);
       if (!lore) {
-        showToast('先に部品を作成してください');
+        showToast('先にセットを作成してください');
         return;
       }
-      lore.name = document.getElementById('lore-name-input').value.trim() || '名称未設定の部品';
+      lore.name = document.getElementById('lore-name-input').value.trim() || '名称未設定のセット';
       lore.book = document.getElementById('lore-book-input').value.trim();
       lore.keywords = parseKeywords(document.getElementById('lore-keywords-input').value);
       lore.content = document.getElementById('lore-content-input').value;
